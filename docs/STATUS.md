@@ -25,3 +25,15 @@ its section names, including C++ function names.
 **First boot** (software renderer, no memory card, no sound device). 900 frames without a dispatch miss.
 All ten modules load, including the wheel driver that stopped another port. Captures show both Konami
 logos and the road-safety notice.
+
+## 2026-12-23 · Menus, car preview and starting grid
+
+Reached on Vulkan with scripted pad input and checkpoints, no memory card: title screen, main menu,
+Free Racing, Rev City with one lap, Nissan R390 GT1, automatic shifting. The car preview draws the whole
+car. The course loads, and the grid shows the cars, track, map, mirror, tachometer and grip display.
+After the countdown the car accelerates to 69 mph by frame 8400. No dispatch misses.
+
+Vulkan against the software renderer: at most 1 level in 16 pixels during the logos and at most 2
+levels in the menus sampled.
+
+Not yet seen: a finished race, other courses and cars, sound, a memory card, real-time speed.
