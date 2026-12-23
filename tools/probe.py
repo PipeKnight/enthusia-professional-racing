@@ -88,11 +88,19 @@ def main():
             driver += ["--resume", args.resume.with_name("pilot.json")]
         pilot = subprocess.Popen([*map(str, driver)])
     with (out / "boot.log").open("wb") as log:
-        try:
-            code = subprocess.run([*map(str, command), *args.extra], cwd=game, env=env, stdout=log,
-                                  stderr=subprocess.STDOUT, timeout=args.timeout).returncode
-        except subprocess.TimeoutExpired:
-            code = "timeout"
+        runner = subprocess.Popen([*map(str, command), *args.extra], cwd=game, env=env, stdout=log,
+                                  stderr=subprocess.STDOUT)
+        code = "timeout"
+        # Count seconds in which this script itself ran: the shared server freezes whole job groups for minutes.
+        for _ in range(args.timeout):
+            try:
+                code = runner.wait(1)
+                break
+            except subprocess.TimeoutExpired:
+                pass
+        else:
+            runner.kill()
+            runner.wait()
     if pilot:
         try:
             pilot.wait(10)

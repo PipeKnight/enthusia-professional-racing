@@ -42,8 +42,9 @@ Free Racing, Rev City, one lap, Nissan R390 GT1, on Vulkan. The capture at frame
 2:05.541. The result table, the lap analysis (three sectors, collision map) and the return to the race menu
 follow. No dispatch misses from power-on to frame 16700.
 
-**A program drove, not a person.** `tools/pilot.py` reads the car positions (US program: chassis x, y, z at
-`0x016EB3A0`, opponents every `0x1E10` bytes, metres) and follows the path of an opponent through the pad.
+**A program drove, not a person.** `tools/pilot.py` reads the car positions (US program: the word at
+`0x00377FA4` points to the first car record, the player; records are `0x1E10` bytes apart, with x, y, z in metres at
+`0x20`) and follows the path of an opponent through the pad.
 [test-driver.patch](../patches/test-driver.patch) provides the hook and does nothing unless `PS2_DRIVE` is set.
 The driving is poor: the game marks many fence collisions and the winner needed 1:06.060. This lap says nothing
 about how the car handles.
@@ -102,3 +103,18 @@ its first scene; it has not been watched to the end.
 
 **Next.** The first events of Enthusia Life with a save and reload of career progress, then the other five
 unlocked courses, each checked against the software renderer.
+
+## 2026-12-23 · First career event, saved and reloaded
+
+Enthusia Life, new game, Nissan March: Novice Challenge on Rev City, two laps, 6th of 6 in 4:29.852 (first lap
+2:12.812, winner 3:16.243), driven by the test driver along a stored lap. Tutorial, results, lap analysis, ranking
+points (0) and ranking screens appear. The driver's fence hits cost all 300 Enthu Points; the game then says so,
+moves to week 2 and blocks the next race for lack of points.
+
+Saved over the earlier file from the career option menu; `mcformat.py check` finds no errors. A new process, from
+power-on with only that card, shows AUTO LOAD, CONTINUE and a history entry for week 1: Rev City, Novice
+Challenge, 6/6, 0 points, March, dated week 2. No dispatch misses. Car records move in memory between modes,
+so both test drivers now find them through the pointer above.
+
+Not seen: a career win, a prize car, tuning, Rest or Change Car. The race was run in parts, partly on Vulkan and
+partly in software, and has not been replayed from power-on (`tests/career.route`, `tests/career-race.inputs`).

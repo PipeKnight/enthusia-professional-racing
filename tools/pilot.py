@@ -10,61 +10,87 @@ import math
 from pathlib import Path
 import struct
 
-CARS, STRIDE, COUNT = 0x016EB3A0, 0x1E10, 6  # chassis x, y, z as floats, player first, metres
+CARS = 0x00377FA4  # points to the first car record, which is the player
+STRIDE, PLACE, COUNT = 0x1E10, 0x20, 6  # record size; x, y, z in metres as floats; cars read
 CROSS, SQUARE = 1 << 14, 1 << 15
 
 
-class Pilot:
-    def __init__(self, state=None, top=99.0):
-        self.top = top
-        self.s = state or {"trail": [], "speed": [], "last": None, "at": 0, "yaw": None,
-                           "slow": 0, "back": 0}
+STEP = 3.0  # metres between path points
 
-    def step(self, frame, cars, leader, pace):
-        s = self.s
-        me, lead = cars[0], cars[leader]
+
+class Pilot:
+    """Follow a path of points STEP metres apart: a stored lap, or the track of an opponent that is still driving it."""
+
+    def __init__(self, args, state=None, path=None):
+        self.a = args
+        self.s = state or {"path": path or [], "closed": bool(path), "last": None, "at": None, "yaw": None, "slow": 0,
+                           "back": 0, "travel": 0.0}
+        self.corner = [self.corner_speed(i) for i in range(len(self.s["path"]))]
+
+    def point(self, i):
+        path = self.s["path"]
+        return path[i % len(path)] if self.s["closed"] else path[max(0, min(len(path) - 1, i))]
+
+    def corner_speed(self, i):
+        a, b, c = self.point(i - 4), self.point(i), self.point(i + 4)
+        bend = abs(math.remainder(math.atan2(c[1] - b[1], c[0] - b[0]) - math.atan2(b[1] - a[1], b[0] - a[0]), math.tau))
+        reach = (math.dist(a, b) + math.dist(b, c)) / 2
+        return min(self.a.top, math.sqrt(self.a.grip * reach / bend)) if bend > 0.01 and reach > 1 else self.a.top
+
+    def extend(self, lead):
+        path = self.s["path"]
+        while not path or math.dist(path[-1], lead) >= STEP:
+            if path:
+                part = STEP / math.dist(path[-1], lead)
+                path.append([path[-1][k] + part * (lead[k] - path[-1][k]) for k in (0, 1)])
+            else:
+                path.append(list(lead))
+            self.corner.append(self.a.top)
+            if len(path) > 4:
+                self.corner[-5] = self.corner_speed(len(path) - 5)
+
+    def step(self, cars):
+        s, a = self.s, self.a
+        me = cars[0]
+        if not s["closed"]:
+            self.extend(cars[a.leader])
         if s["last"] is None:
-            s["last"] = [me, lead]
+            s["last"] = me
             return CROSS, 128, 0.0, 0.0
-        (px, pz), (qx, qz) = s["last"]
-        s["last"] = [me, lead]
-        vx, vz = (me[0] - px) * 60, (me[1] - pz) * 60
+        vx, vz = (me[0] - s["last"][0]) * 60, (me[1] - s["last"][1]) * 60
+        s["last"] = me
         v = math.hypot(vx, vz)
-        lead_speed = math.hypot(lead[0] - qx, lead[1] - qz) * 60
-        if not s["trail"] or math.dist(s["trail"][-1], lead) > 1.0:
-            s["trail"].append(lead)
-            s["speed"].append(lead_speed)
-        trail, speed = s["trail"], s["speed"]
-        window = range(max(0, s["at"] - 5), min(len(trail), s["at"] + 60))
-        s["at"] = at = min(window, key=lambda i: math.dist(trail[i], me))
-        offset = math.dist(trail[at], me)
-        yaw = math.atan2(vz, vx) if v > 3 else (s["yaw"] or 0.0)
+        count = len(s["path"])
+        if s["at"] is None:
+            s["at"] = min(range(count), key=lambda i: math.dist(s["path"][i], me))
+        window = range(s["at"] - 3, s["at"] + 15)
+        at = min(window, key=lambda i: math.dist(self.point(i), me))
+        s["at"] = at if s["closed"] else max(0, min(count - 1, at))
+        offset = math.dist(self.point(at), me)
+        yaw = math.atan2(vz, vx) if v > 3 else s["yaw"]
+        if yaw is None:
+            ahead = self.point(at + 3)
+            yaw = math.atan2(ahead[1] - me[1], ahead[0] - me[0])
         turn = math.remainder(yaw - s["yaw"], math.tau) if s["yaw"] is not None else 0.0
         s["yaw"] = yaw
-        ahead = at
-        look = 7 + 0.38 * v
-        while ahead < len(trail) - 1 and math.dist(trail[ahead], me) < look:
-            ahead += 1
-        dx, dz = trail[ahead][0] - me[0], trail[ahead][1] - me[1]
-        error = math.remainder(math.atan2(dz, dx) - yaw, math.tau) if math.hypot(dx, dz) > 1 else 0.0
-        # Slow for the slowest point within braking distance, assuming about 9 m/s2.
-        limit, gone = 99.0, 0.0
-        for i in range(at, len(trail) - 1):
-            limit = min(limit, math.sqrt((pace * speed[i]) ** 2 + 2 * 9 * max(0.0, gone - 4)))
-            gone += math.dist(trail[i], trail[i + 1])
-            if gone > 160:
+        tx, tz = self.point(at + max(2, round((6 + 0.33 * v) / STEP)))
+        error = math.remainder(math.atan2(tz - me[1], tx - me[0]) - yaw, math.tau) if math.dist((tx, tz), me) > 1 else 0.0
+        limit = a.top
+        for i in range(50):
+            if not s["closed"] and at + i >= count:
                 break
-        if s["back"]:  # against a wall: reverse out with opposite lock
+            corner = self.corner[(at + i) % count] if s["closed"] else self.corner[max(0, at + i)]
+            limit = min(limit, math.sqrt(corner ** 2 + 2 * a.brake * max(0, i - 2) * STEP))
+        if s["back"]:  # against a wall: back out with opposite lock
             s["back"] -= 1
             return SQUARE, 128 - int(110 * math.copysign(1, error)), v, offset
-        s["slow"] = s["slow"] + 1 if v < 2 and at > 5 else 0
+        s["slow"] = s["slow"] + 1 if v < 2 and s["travel"] > 20 else 0
+        s["travel"] += v / 60
         if s["slow"] > 150:
             s["slow"], s["back"] = 0, 100
-        # Turn rate damping; no throttle while steering hard, because the powerful rear-drive cars spin.
-        steer = max(-1.0, min(1.0, 1.7 * error - 6.0 * turn))
+        steer = max(-1.0, min(1.0, a.gain * error - 6.0 * turn))
         stick = max(0, min(255, int(128 + 127 * steer)))
-        limit = min(limit, self.top)
-        buttons = SQUARE if v > limit + 1.5 else CROSS if v < limit and (abs(steer) < 0.45 or v < 12) else 0
+        buttons = SQUARE if v > limit + 1.0 else CROSS if v < limit and (abs(steer) < a.lift or v < 12) else 0
         return buttons, stick, v, offset
 
 
@@ -72,24 +98,31 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path)
     parser.add_argument("--leader", type=int, default=3)
-    parser.add_argument("--pace", type=float, default=0.8)
+    parser.add_argument("--path", type=Path, help="follow this stored lap (JSON list of x, z points) instead of an opponent")
+    parser.add_argument("--grip", type=float, default=7.0, help="cornering, m/s2")
+    parser.add_argument("--brake", type=float, default=6.0, help="braking, m/s2")
+    parser.add_argument("--gain", type=float, default=2.0, help="steering per radian of error")
+    parser.add_argument("--lift", type=float, default=0.45, help="no throttle beyond this share of full lock")
     parser.add_argument("--top", type=float, default=36, help="speed limit, m/s")
     parser.add_argument("--save", type=int)
     parser.add_argument("--resume", type=Path)
     args = parser.parse_args()
-    pilot = Pilot(json.loads(args.resume.read_text()) if args.resume else None, args.top)
+    load = lambda file: json.loads(file.read_text()) if file else None
+    pilot = Pilot(args, load(args.resume), load(args.path))
     commands = open(args.folder / "commands", "wb", 0)
     replies = open(args.folder / "replies", "rb")
     held = None
     with open(args.folder / "inputs.txt", "w") as inputs, open(args.folder / "pilot.txt", "w") as log:
         while len(header := replies.read(8)) == 8:
             frame = struct.unpack("<Q", header)[0]
+            commands.write(b"R" + struct.pack("<II", CARS, 4))
+            base = struct.unpack("<I", replies.read(4))[0] + PLACE
             cars = []
             for car in range(COUNT):
-                commands.write(b"R" + struct.pack("<II", CARS + car * STRIDE, 12))
+                commands.write(b"R" + struct.pack("<II", base + car * STRIDE, 12))
                 x, _, z = struct.unpack("<3f", replies.read(12))
                 cars.append((x, z))
-            buttons, stick, v, offset = pilot.step(frame, cars, args.leader, args.pace)
+            buttons, stick, v, offset = pilot.step(cars)
             commands.write(b"G" + struct.pack("<HBB", buttons, stick, 0))
             if (buttons, stick) != held:
                 held = buttons, stick
@@ -97,7 +130,7 @@ def main():
             if frame % 60 == 0:
                 gaps = [round(math.dist(cars[0], c)) for c in cars[1:]]
                 log.write(f"{frame} pos {cars[0][0]:.0f},{cars[0][1]:.0f} v {v:.1f} off {offset:.1f} "
-                          f"stick {stick} buttons {buttons:04x} trail {pilot.s['at']}/{len(pilot.s['trail'])} gaps {gaps}\n")
+                          f"stick {stick} buttons {buttons:04x} path {pilot.s['at']}/{len(pilot.s['path'])} gaps {gaps}\n")
             if frame == args.save:
                 (args.folder / "pilot.json").write_text(json.dumps(pilot.s))
 

@@ -13,7 +13,7 @@ Nothing here is accepted until STATUS.md links a capture, log or test for it.
 | Starting grid: cars, track, HUD | seen on Rev City |
 | Finished race and results screen | one lap driven by the test driver; none by a person |
 | Same corner after light and hard braking | differs as expected; not compared with a console |
-| Memory card: save, exit, reload | a setting survives a restart; career progress open |
+| Memory card: save, exit, reload | settings and the first career result survive a restart |
 | Steering wheel driver (`LGDEVW.IRX`), pressure buttons, racing triggers | open |
 | Sound: music, engine, menu | present in the sound chip output; device playback open |
 | GPU renderer against the software reference | menus and preview sampled; race open |

@@ -1,0 +1,16 @@
+# Enthusia Life with a card that holds a save without a career. FRAME:BUTTON:DURATION from power-on.
+# The run was made in parts from checkpoints and has not been replayed in one go.
+1300:cross:6
+1500:cross:6
+2020:up:5      # Enthusia Life
+2060:cross:6
+2400:cross:6   # New Game
+2650:cross:6
+2900:cross:6
+3150:cross:6
+# then cross for 6 frames at 3420, 3490 ... 5080 and 5220, 5300 ... 6180: tutorial, Nissan March, Join Race, Rev City
+6520:cross:6
+6620:cross:6
+6900:cross:6   # Join
+7320:cross:6   # Start
+7700:cross:449 # accelerator until tools/pilot.py takes over at 8149

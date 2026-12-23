@@ -7,7 +7,7 @@ import argparse
 from pathlib import Path
 import struct
 
-from pilot import CARS, SQUARE
+from pilot import CARS, PLACE, SQUARE
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("folder", type=Path)
@@ -24,7 +24,8 @@ buttons, stick = 0, 128
 with open(args.folder / "path.txt", "w") as path:
     while len(header := replies.read(8)) == 8:
         frame = struct.unpack("<Q", header)[0]
-        commands.write(b"R" + struct.pack("<II", CARS, 12))
+        commands.write(b"R" + struct.pack("<II", CARS, 4))
+        commands.write(b"R" + struct.pack("<II", struct.unpack("<I", replies.read(4))[0] + PLACE, 12))
         path.write("{} {:.4f} {:.4f} {:.4f}\n".format(frame, *struct.unpack("<3f", replies.read(12))))
         pressure = 0
         if frame < args.at:
