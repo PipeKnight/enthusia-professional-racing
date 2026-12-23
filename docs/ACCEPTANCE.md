@@ -14,7 +14,8 @@ Nothing here is accepted until STATUS.md links a capture, log or test for it.
 | Finished race and results screen | five of six unlocked courses, by the test driver; Marco Strada open; none by a person |
 | Same corner after light and hard braking | differs as expected; not compared with a console |
 | Memory card: save, exit, reload | settings and the first career result survive a restart |
-| Steering wheel driver (`LGDEVW.IRX`), pressure buttons, racing triggers | open |
+| Pressure on Cross and Square, sent by a program | both read by the game; throttle is full from a pressure below 80, not explained |
+| Steering wheel driver (`LGDEVW.IRX`), pressure from a real controller, racing triggers | open |
 | Sound: music, engine, menu | present in the sound chip output; device playback open |
 | GPU renderer against the software reference | sampled in menus, preview and five courses; edge pixels differ, see STATUS.md |
 | Real-time speed (needs an exclusive measurement window) | open |

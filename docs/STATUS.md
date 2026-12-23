@@ -155,4 +155,36 @@ Mystic Caveway 1, Mirage Crossing 0. They compiled during the run.
 
 **Test drivers.** The hook now accepts a pressure for Cross as well as Square, `tools/pilot.py --gas` limits the
 throttle, and `tools/pedals.py` holds both pedals at given pressures. Driving Revolution is unlocked: its guide and
-first stage (Ocean Bridge, Toyota Corolla) open without a miss up to the start. It has not been driven yet.
+first stage (Ocean Bridge, Toyota Corolla) open without a miss up to the start; see the next section.
+
+## 2026-12-24 · Driving Revolution, first stage
+
+Ocean Bridge, stage 1, Toyota Corolla, software renderer, driven by `tools/pedals.py` with the stick centred. No
+dispatch misses. The driver holds a target speed at each gate with partial pressure on Cross and Square.
+
+| Gate | Distance | Speed | Rating |
+| --- | --- | --- | --- |
+| 1 | 53 m | 31 mph | GOOD (too fast) |
+| 2 | 122 m | 38 mph | PERFECT |
+| 3 | 202 m | 45 mph | PERFECT |
+| 4 | 282 m | 50 mph | PERFECT |
+| 5 | 362 m | 62 mph | GREAT |
+
+The gauge ends above the pass mark and the result screen counts 3 PERFECT, 1 GREAT, 1 GOOD and no penalty. An
+earlier run with fixed pressures ended below the mark.
+
+    python3 tools/probe.py DISC.iso gates --resume CHECKPOINT --pilot --driver pedals.py --frames 10000 \
+        --pilot-arg=--gate=52.7:13.9 --pilot-arg=--gate=122:16.8 --pilot-arg=--gate=202:20.1 \
+        --pilot-arg=--gate=282.3:22.4 --pilot-arg=--gate=370:27.8
+
+**Throttle pressure.** Speed at three moments after a standing start, constant pressure on Cross:
+
+| Pressure | Frame 8450 | 8500 | 8600 |
+| --- | --- | --- | --- |
+| 64 | 1.5 m/s | 3.7 | 8.1 |
+| 80, 96, 112, 128, 192, 255 | 2.9 m/s | 6.3 | 12.8 |
+
+Holding a constant 31 to 50 mph took a pressure of about 40. Above some value between 64 and 80 more pressure changes
+nothing here. The pressure itself does reach the game: runs at 128 and 192 differ in guest memory only in copies of that
+byte and in one scaled value, 0.47 against 0.74. **Open:** whether the console also gives full throttle from there, or
+a translated instruction is wrong.
