@@ -105,8 +105,10 @@ def main():
             for at in range(0, size, 1 << 24):
                 digest.update(iso.at(sector * 2048 + at, min(size - at, 1 << 24)))
             print(f"{digest.hexdigest()}  {sector:8} {size:11} {path}")
-    if "/ENTHUSIA/D000.BIN;1" not in iso.files or "/ENTHUSIA/D001.BIN;1" not in iso.files:
-        raise SystemExit("Not Enthusia Professional Racing: ENTHUSIA/D000.BIN and D001.BIN are missing")
+    # The US disc keeps its two archives in ENTHUSIA, the European one in VOL.
+    if iso.label != "ENTHUSIA" or not any(
+            {f"/{folder}/D000.BIN;1", f"/{folder}/D001.BIN;1"} <= iso.files.keys() for folder in ("ENTHUSIA", "VOL")):
+        raise SystemExit("Not Enthusia Professional Racing: its data archives are missing")
     if iso.length < iso.volume_bytes:
         print(f"Warning: image is {iso.volume_bytes - iso.length} bytes shorter than its volume")
     if args.output:

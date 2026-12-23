@@ -35,14 +35,33 @@ def inventory(gt4, tool, elf, generated):
     }
 
 
+def code_ranges(elf):
+    """Address ranges of the C and C++ code sections, or None if the program has no section names."""
+    data = elf.read_bytes()
+    table = struct.unpack_from("<I", data, 32)[0]
+    count, names = struct.unpack_from("<HH", data, 48)
+    if not count or table + 40 * count > len(data):
+        return None
+    sections = [struct.unpack_from("<10I", data, table + 40 * i) for i in range(count)]
+    base = sections[names][4]
+    found = []
+    for section in sections:
+        name = data[base + section[0]:data.index(b"\0", base + section[0])]
+        if section[3] and name.startswith((b".text", b".gnu.linkonce.t.")):
+            found.append((section[3], section[3] + section[5]))
+    return found or None
+
+
 def translate(tool, elf, output, entries=None):
     command = [tool, elf, "--out", output]
     if entries:
         command.extend(["--entries", entries])
     report = subprocess.check_output(command, text=True)
     print(report, end="", flush=True)
-    if not re.search(r"rejected seeds 0\b", report):
-        raise RuntimeError("The translator did not accept all entry points")
+    # Rejected seeds are guesses (data words that resemble code addresses). main() checks the
+    # explicit entries, and the runner reports a dispatch miss if a rejected address is ever called.
+    if not re.search(r"rejected seeds \d+", report):
+        raise RuntimeError("Unexpected translator report")
 
 
 def main():
@@ -68,6 +87,11 @@ def main():
         translate(args.translator, elf, first)
         delta = seeds.collect(elf, first)
         addresses = sorted(delta["candidates"])
+        # This program keeps vector microcode and DMA tags in the executable segment.
+        if ranges := code_ranges(elf):
+            data = [pc for pc in addresses if not any(start <= pc < end for start, end in ranges)]
+            addresses = [pc for pc in addresses if pc not in data]
+            print("Ignored candidates outside code sections:", *(f"{pc:#x}" for pc in data))
         # The donor reads every token as a hex PC. The legacy writer's count
         # header would be interpreted as another entry point.
         entries = args.work / "entries.txt"
