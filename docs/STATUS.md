@@ -118,3 +118,41 @@ so both test drivers now find them through the pointer above.
 
 Not seen: a career win, a prize car, tuning, Rest or Change Car. The race was run in parts, partly on Vulkan and
 partly in software, and has not been replayed from power-on (`tests/career.route`, `tests/career-race.inputs`).
+
+## 2026-12-24 · The other five courses
+
+Free Racing, one lap, on Vulkan, driven by the test driver in parts from checkpoints (`tests/courses.route`; inputs of
+the finished laps in `tests/*.inputs`, not replayed from power-on). No dispatch misses on any course.
+
+| Course | Car | Driven | Result |
+| --- | --- | --- | --- |
+| Tsukuba Circuit | Nissan R390 GT1 | **whole lap** | 6th of 6, 1:32.924 |
+| Speediapolis Ring | Nissan R390 GT1 | **whole lap** | 6th of 6, 1:30.868 |
+| Mystic Caveway (dirt) | Subaru Impreza rally car | **whole lap** | 2nd of 2, 2:20.359 |
+| Mirage Crossing (dirt, open route) | Subaru Impreza rally car | **not finished**: about 240 m short of where the opponent stopped | none |
+| Marco Strada (night) | Nissan R390 GT1 | **not finished**: the car stays against a fence about 100 m after the start line | none |
+
+Marco Strada is a weakness of the test driver: at full throttle the R390 spins its rear wheels and leaves its path, and
+the driver cannot reverse. Triangle, Circle, L1, L2, R1 and R2, each held alone for 190 frames at standstill, do not
+select reverse. Most of that course has therefore not been seen.
+
+**Vulkan against the software renderer.** 35 frames, redrawn in software from the same checkpoints and inputs. Up to 104
+pixels on the edges of the tyre gauge differ, by up to 127 levels. Outside the gauge:
+
+| Course | Frames | Largest difference | Pixels over 2 levels in a frame |
+| --- | --- | --- | --- |
+| Tsukuba Circuit | 4 | 2 levels | 0 |
+| Speediapolis Ring | 4 | 8 levels (one frame), else 2 | 4 in that frame, else 0 |
+| Mystic Caveway | 7 | 2 levels | 0 |
+| Mirage Crossing | 10 | 2 levels | 0 |
+| Marco Strada | 10, first 100 m only | 50 levels | 4 to 30, scattered single pixels |
+
+Which renderer is closer to a console is unknown. The cause of the edge pixels has not been investigated. One software
+run on Marco Strada reached its time limit after three of the frames above.
+
+**Vector programs.** Compiled for the first time on these courses: Marco Strada 3, Tsukuba 0, Speediapolis Ring 0,
+Mystic Caveway 1, Mirage Crossing 0. They compiled during the run.
+
+**Test drivers.** The hook now accepts a pressure for Cross as well as Square, `tools/pilot.py --gas` limits the
+throttle, and `tools/pedals.py` holds both pedals at given pressures. Driving Revolution is unlocked: its guide and
+first stage (Ocean Bridge, Toyota Corolla) open without a miss up to the start. It has not been driven yet.

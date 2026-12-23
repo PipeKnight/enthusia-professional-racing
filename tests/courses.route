@@ -1,0 +1,22 @@
+# Free Racing, one lap on the other five courses, no memory card. FRAME:BUTTON:DURATION from power-on.
+# First the lines of rev-city-menus.route up to frame 3700, then:
+4520:down:5    # Free Racing
+4560:down:5
+4620:cross:6
+4916:right:5   # Marco Strada; one more press each for Tsukuba, Speediapolis Ring, Mystic Caveway, Mirage Crossing:
+#4934:right:5
+#4952:right:5
+#4970:right:5
+#4988:right:5
+5060:cross:6
+5300:cross:6
+5710:left:5    # one lap
+5730:left:5
+5760:cross:6
+6060:cross:6
+6290:cross:6
+6520:cross:6
+6700:cross:6
+6900:cross:6
+7520:cross:6   # start
+7800:cross:599 # accelerator until tools/pilot.py takes over

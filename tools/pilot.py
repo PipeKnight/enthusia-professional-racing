@@ -83,7 +83,7 @@ class Pilot:
             limit = min(limit, math.sqrt(corner ** 2 + 2 * a.brake * max(0, i - 2) * STEP))
         if s["back"]:  # against a wall: back out with opposite lock
             s["back"] -= 1
-            return SQUARE, 128 - int(110 * math.copysign(1, error)), v, offset
+            return a.reverse, 128 - int(110 * math.copysign(1, error)), v, offset
         s["slow"] = s["slow"] + 1 if v < 2 and s["travel"] > 20 else 0
         s["travel"] += v / 60
         if s["slow"] > 150:
@@ -104,6 +104,8 @@ def main():
     parser.add_argument("--gain", type=float, default=2.0, help="steering per radian of error")
     parser.add_argument("--lift", type=float, default=0.45, help="no throttle beyond this share of full lock")
     parser.add_argument("--top", type=float, default=36, help="speed limit, m/s")
+    parser.add_argument("--gas", type=int, default=255, help="throttle pressure; less than 255 needs this driver to replay")
+    parser.add_argument("--reverse", type=int, default=SQUARE, help="pad bits that back the car away from a wall")
     parser.add_argument("--save", type=int)
     parser.add_argument("--resume", type=Path)
     args = parser.parse_args()
@@ -123,6 +125,8 @@ def main():
                 x, _, z = struct.unpack("<3f", replies.read(12))
                 cars.append((x, z))
             buttons, stick, v, offset = pilot.step(cars)
+            if buttons & CROSS and args.gas < 255:
+                commands.write(b"P" + struct.pack("<BB", 14, args.gas))
             commands.write(b"G" + struct.pack("<HBB", buttons, stick, 0))
             if (buttons, stick) != held:
                 held = buttons, stick
