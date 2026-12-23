@@ -121,7 +121,7 @@ partly in software, and has not been replayed from power-on (`tests/career.route
 
 ## 2026-12-24 · The other five courses
 
-Free Racing, one lap, on Vulkan, driven by the test driver in parts from checkpoints (`tests/courses.route`; inputs of
+Free Racing, one lap, on Vulkan unless noted, driven by the test driver in parts from checkpoints (`tests/courses.route`; inputs of
 the finished laps in `tests/*.inputs`, not replayed from power-on). No dispatch misses on any course.
 
 | Course | Car | Driven | Result |
@@ -129,7 +129,7 @@ the finished laps in `tests/*.inputs`, not replayed from power-on). No dispatch 
 | Tsukuba Circuit | Nissan R390 GT1 | **whole lap** | 6th of 6, 1:32.924 |
 | Speediapolis Ring | Nissan R390 GT1 | **whole lap** | 6th of 6, 1:30.868 |
 | Mystic Caveway (dirt) | Subaru Impreza rally car | **whole lap** | 2nd of 2, 2:20.359 |
-| Mirage Crossing (dirt, open route) | Subaru Impreza rally car | **not finished**: about 240 m short of where the opponent stopped | none |
+| Mirage Crossing (dirt, open route) | Subaru Impreza rally car | **whole route**, last part in software | 2nd of 2, 4:06.228 |
 | Marco Strada (night) | Nissan R390 GT1 | **not finished**: the car stays against a fence about 100 m after the start line | none |
 
 Marco Strada is a weakness of the test driver: at full throttle the R390 spins its rear wheels and leaves its path, and
