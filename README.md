@@ -1,7 +1,7 @@
 # Enthusia Professional Racing — native port (in development)
 
 A static recompilation of Konami's 2005 PlayStation 2 racing game (US `SLUS-20967`).
-There is no playable release. [docs/STATUS.md](docs/STATUS.md) lists what has been
+There is no release, and nobody has played it yet; a test program has finished one race. [docs/STATUS.md](docs/STATUS.md) lists what has been
 observed so far, and [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md) lists what is still open.
 
 The game program is translated on your own computer, from your own disc. This repository

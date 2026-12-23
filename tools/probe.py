@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
-import tempfile
+import sys
 
 from translate import program_in, video_mode
 
@@ -28,6 +28,9 @@ def main():
     parser.add_argument("--card", type=Path, help="memory card to copy and use")
     parser.add_argument("--reference", type=Path, help="expected SHA256SUMS")
     parser.add_argument("--timeout", type=int, default=3000)
+    parser.add_argument("--pilot", action="store_true", help="let tools/pilot.py drive (continues with a checkpoint)")
+    parser.add_argument("--pilot-arg", action="append", default=[], help="option for tools/pilot.py, as --name=value")
+    parser.add_argument("--inputs", type=Path, help="replay inputs.txt from a --pilot run as plain pad input")
     parser.add_argument("--env", action="append", default=[], metavar="PS2_NAME=VALUE")
     parser.add_argument("extra", nargs="*", help="further runner options after --")
     args = parser.parse_args()
@@ -45,6 +48,13 @@ def main():
                "--frame-every", str(args.every), "--frames-dir", out, "--misses", out / "misses.txt"]
     for press in presses:
         command += ["--press", press]
+    if args.inputs:
+        rows = [tuple(map(int, line.split())) for line in args.inputs.read_text().splitlines()]
+        for (frame, buttons, stick), (end, _, _) in zip(rows, [*rows[1:], (args.frames + 1, 0, 0)]):
+            command += ["--axis", f"{frame}:lx:{stick}:{end - frame}"]
+            for bit, name in ((14, "cross"), (15, "square")):
+                if buttons >> bit & 1:
+                    command += ["--press", f"{frame}:{name}:{end - frame}"]
     if args.resume:
         command += ["--load-state", args.resume.resolve(strict=True)]
     if args.save:
@@ -62,12 +72,28 @@ def main():
     else:
         env["PS2_GPU_BACKEND"] = "vulkan"
     env.update(item.split("=", 1) for item in args.env)
+    pilot = None
+    if args.pilot:
+        os.mkfifo(out / "commands")
+        os.mkfifo(out / "replies")
+        env["PS2_DRIVE"] = f"{out / 'commands'},{out / 'replies'}"
+        driver = [sys.executable, "-B", ROOT / "tools/pilot.py", out, *args.pilot_arg]
+        if args.save:
+            driver += ["--save", str(args.save)]
+        if args.resume and args.resume.with_name("pilot.json").exists():
+            driver += ["--resume", args.resume.with_name("pilot.json")]
+        pilot = subprocess.Popen([*map(str, driver)])
     with (out / "boot.log").open("wb") as log:
         try:
             code = subprocess.run([*map(str, command), *args.extra], cwd=game, env=env, stdout=log,
                                   stderr=subprocess.STDOUT, timeout=args.timeout).returncode
         except subprocess.TimeoutExpired:
             code = "timeout"
+    if pilot:
+        try:
+            pilot.wait(10)
+        except subprocess.TimeoutExpired:
+            pilot.kill()
     text = (out / "boot.log").read_text(errors="replace")
     stop = re.search(r"\[ee\] stopped after .*", text)
     print("exit", code, "|", stop[0] if stop else "no stop report: " + text[-600:])

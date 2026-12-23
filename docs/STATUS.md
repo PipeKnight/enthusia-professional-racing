@@ -36,4 +36,34 @@ After the countdown the car accelerates to 69 mph by frame 8400. No dispatch mis
 Vulkan against the software renderer: at most 1 level in 16 pixels during the logos and at most 2
 levels in the menus sampled.
 
-Not yet seen: a finished race, other courses and cars, sound, a memory card, real-time speed.
+## 2026-12-23 · First finished race
+
+Free Racing, Rev City, one lap, Nissan R390 GT1, on Vulkan. The capture at frame 15840 shows GOAL, 6th of 6,
+2:05.541. The result table, the lap analysis (three sectors, collision map) and the return to the race menu
+follow. No dispatch misses from power-on to frame 16700.
+
+**A program drove, not a person.** `tools/pilot.py` reads the car positions (US program: chassis x, y, z at
+`0x016EB3A0`, opponents every `0x1E10` bytes, metres) and follows the path of an opponent through the pad.
+[test-driver.patch](../patches/test-driver.patch) provides the hook and does nothing unless `PS2_DRIVE` is set.
+The driving is poor: the game marks many fence collisions and the winner needed 1:06.060. This lap says nothing
+about how the car handles.
+
+The run was made in ten parts, each resumed from a checkpoint. Replaying the pad input of frames 12298-12810
+without the hook gave identical captures at 12400, 12600 and 12800. Not checked: the whole race replayed
+from power-on in one run.
+
+* Menus: `tests/rev-city-menus.route`; race input: `tests/rev-city-race.inputs`
+* Expected captures: `tests/rev-city-vulkan.sha256` (RTX 4000 SFF Ada, driver 620.73.04)
+
+    python3 tools/probe.py DISC.iso drive --gs vulkan --resume CHECKPOINT --pilot --frames 10300 --save 10298
+
+**Comparison with phill6787's port.** The car preview, course load and starting grid, where that port fails or
+stalls, all work here. Vulkan and the software renderer differ by at most 2 levels in 9 car preview captures.
+On the starting grid, 8 of 9 captures differ by at most 2 levels; in the last (7980) 8 pixels differ by up to 26
+levels, not investigated. Driving itself has not been compared.
+
+**Not yet seen:** other courses and cars, Enthusia Life, sound (no device was attached), a memory card, a
+wheel or analog pedals, the opening movie (scripted input skips it), the European program, or real-time speed.
+
+**Next.** Record sound through the race, save and reload with a memory card, then compare light and hard
+braking into the same corner from one checkpoint.
