@@ -29,7 +29,9 @@ def main():
     parser.add_argument("--reference", type=Path, help="expected SHA256SUMS")
     parser.add_argument("--timeout", type=int, default=3000)
     parser.add_argument("--pilot", action="store_true", help="let tools/pilot.py drive (continues with a checkpoint)")
+    parser.add_argument("--driver", default="pilot.py", help="program in tools/ to start for --pilot")
     parser.add_argument("--pilot-arg", action="append", default=[], help="option for tools/pilot.py, as --name=value")
+    parser.add_argument("--sound", action="store_true", help="save the sound chip output as chip.wav")
     parser.add_argument("--inputs", type=Path, help="replay inputs.txt from a --pilot run as plain pad input")
     parser.add_argument("--env", action="append", default=[], metavar="PS2_NAME=VALUE")
     parser.add_argument("extra", nargs="*", help="further runner options after --")
@@ -72,15 +74,17 @@ def main():
     else:
         env["PS2_GPU_BACKEND"] = "vulkan"
     env.update(item.split("=", 1) for item in args.env)
+    if args.sound:
+        env["PS2_DUMP_AUDIO"] = str(out / "chip.wav")
     pilot = None
     if args.pilot:
         os.mkfifo(out / "commands")
         os.mkfifo(out / "replies")
         env["PS2_DRIVE"] = f"{out / 'commands'},{out / 'replies'}"
-        driver = [sys.executable, "-B", ROOT / "tools/pilot.py", out, *args.pilot_arg]
-        if args.save:
+        driver = [sys.executable, "-B", ROOT / "tools" / args.driver, out, *args.pilot_arg]
+        if args.save and args.driver == "pilot.py":
             driver += ["--save", str(args.save)]
-        if args.resume and args.resume.with_name("pilot.json").exists():
+        if args.driver == "pilot.py" and args.resume and args.resume.with_name("pilot.json").exists():
             driver += ["--resume", args.resume.with_name("pilot.json")]
         pilot = subprocess.Popen([*map(str, driver)])
     with (out / "boot.log").open("wb") as log:

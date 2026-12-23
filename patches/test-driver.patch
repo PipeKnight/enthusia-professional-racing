@@ -2,13 +2,13 @@ diff --git a/runtime/src/system.cpp b/runtime/src/system.cpp
 index 9016a3d..d187ab6 100644
 --- a/runtime/src/system.cpp
 +++ b/runtime/src/system.cpp
-@@ -164,6 +164,42 @@ void dump_frame() {
+@@ -164,6 +164,43 @@ void dump_frame() {
      if (std::fclose(f) != 0 || !written) std::fprintf(stderr, "[capture] Failed to write %s\n", name);
  }
  
 +// PS2_DRIVE=<commands>,<replies>: a test driver in another process, one exchange per video frame over two named pipes. The
 +// runner sends the frame number (u64). The driver answers with any number of 'R' <u32 address> <u32 bytes>, each returning guest
-+// memory, then 'G' <u16 buttons> <u8 left stick x> <u8 0>, the pad for this frame. Guest time stands still meanwhile, so equal
++// memory, then 'G' <u16 buttons> <u8 left stick x> <u8 square pressure, 0 for none given>, the pad for this frame. Guest time stands still meanwhile, so equal
 +// answers give equal runs, and the same input can be replayed with --press and --axis alone.
 +void drive_pad() {
 +    static std::FILE *in = nullptr, *out = nullptr;
@@ -34,6 +34,7 @@ index 9016a3d..d187ab6 100644
 +            if (!good) break;
 +            set_pad_buttons(static_cast<std::uint16_t>(words[0]), 0);
 +            set_pad_axis(2, static_cast<std::uint8_t>(words[0] >> 16), 0);
++            if (const std::uint8_t brake = static_cast<std::uint8_t>(words[0] >> 24)) set_pad_pressure(15, brake, 0);
 +            return;
 +        } else good = false;
 +    }

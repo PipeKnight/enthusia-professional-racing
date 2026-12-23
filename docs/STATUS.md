@@ -48,9 +48,8 @@ follow. No dispatch misses from power-on to frame 16700.
 The driving is poor: the game marks many fence collisions and the winner needed 1:06.060. This lap says nothing
 about how the car handles.
 
-The run was made in ten parts, each resumed from a checkpoint. Replaying the pad input of frames 12298-12810
-without the hook gave identical captures at 12400, 12600 and 12800. Not checked: the whole race replayed
-from power-on in one run.
+The run was made in ten parts, each resumed from a checkpoint. The section below replays
+the whole race from power-on.
 
 * Menus: `tests/rev-city-menus.route`; race input: `tests/rev-city-race.inputs`
 * Expected captures: `tests/rev-city-vulkan.sha256` (RTX 4000 SFF Ada, driver 620.73.04)
@@ -62,8 +61,44 @@ stalls, all work here. Vulkan and the software renderer differ by at most 2 leve
 On the starting grid, 8 of 9 captures differ by at most 2 levels; in the last (7980) 8 pixels differ by up to 26
 levels, not investigated. Driving itself has not been compared.
 
-**Not yet seen:** other courses and cars, Enthusia Life, sound (no device was attached), a memory card, a
-wheel or analog pedals, the opening movie (scripted input skips it), the European program, or real-time speed.
+## 2026-12-23 · Whole-race replay, sound, memory card and braking
 
-**Next.** Record sound through the race, save and reload with a memory card, then compare light and hard
-braking into the same corner from one checkpoint.
+**Replay from power-on.** One process, `tests/rev-city-menus.route` plus `tests/rev-city-race.inputs`, without the
+test driver: 16,700 frames, all 69 captures shared with `tests/rev-city-vulkan.sha256` identical, no dispatch
+misses. The first attempt diverged between frames 8400 and 9120: the route released the accelerator at frame 8398,
+one frame before the recorded inputs began. The route now holds it for that frame.
+
+    python3 tools/probe.py DISC.iso race --gs vulkan --sound --route tests/rev-city-menus.route \
+        --inputs tests/rev-city-race.inputs --press 16250:cross:6 --press 16500:cross:6 --frames 16700
+
+**Sound.** Output of the emulated sound chip (`--sound`), not of a sound device. The same replay gives 278 s of
+48 kHz stereo; after the course has loaded (55 s) there is no digital silence of 50 ms or more through the race and
+results. Two runs from the grid, with and without throttle, both have the music, three countdown beeps and the
+start tone. Only the throttle run has an engine tone that climbs, drops at each gear change and climbs again.
+770 samples in the race are at full scale; whether the console clips there too is unknown. Nobody has listened to
+it, and device playback, dropouts and movie sync are untested.
+
+**Memory card.** On an empty formatted card the game created `BASLUS-20967SYBO0` (4 files); `mcformat.py check`
+found no errors. Speaker Settings had been changed from Stereo to Monaural. A new process, started from power-on
+with only that card, showed AUTO LOAD and then Monaural in the sound options. Career progress, race records,
+overwriting a save and an unformatted card are untested.
+
+**Light against hard braking.** `tools/braking.py`, software renderer, three runs from one checkpoint (frame 10298),
+R390 at 30 m/s: brake from frame 10400, stick at 200 of 255 from 10420. Paths are identical until 10402.
+
+| Square pressure | Speed at 10410 | at 10440 | at 10470 | Heading change 10425-10470 |
+| --- | --- | --- | --- | --- |
+| 0 (coast) | 30.5 m/s | 29.4 | 28.1 | 7 degrees |
+| 64 | 29.8 m/s | 25.6 | 21.5 | 6 degrees |
+| 255 | 29.6 m/s | 22.5 | 15.1 | 1 degree |
+
+The game reads partial pressure, full braking costs steering, and its grip display moves the weight forward more
+under harder braking. Repeating the 255 run gave the same path and captures. This is one car and one corner, and
+it has not been compared with a console. Coasting reaches the fence at about 10480, so later frames are not used.
+
+**Not yet seen:** other courses and cars, Enthusia Life, sound on a device, a wheel, analog triggers through a
+real controller, the European program, real-time speed, or a person playing. The opening movie starts and shows
+its first scene; it has not been watched to the end.
+
+**Next.** The first events of Enthusia Life with a save and reload of career progress, then the other five
+unlocked courses, each checked against the software renderer.
