@@ -130,7 +130,7 @@ the finished laps in `tests/*.inputs`, not replayed from power-on). No dispatch 
 | Speediapolis Ring | Nissan R390 GT1 | **whole lap** | 6th of 6, 1:30.868 |
 | Mystic Caveway (dirt) | Subaru Impreza rally car | **whole lap** | 2nd of 2, 2:20.359 |
 | Mirage Crossing (dirt, open route) | Subaru Impreza rally car | **whole route**, last part in software | 2nd of 2, 4:06.228 |
-| Marco Strada (night) | Nissan R390 GT1 | **whole lap**, in software | 2nd of 2, 1:50.329 |
+| Marco Strada (night) | Nissan R390 GT1 | **whole lap**, in software and on Vulkan | 2nd of 2, 1:50.329 |
 
 On Marco Strada the R390 spins its rear wheels at full throttle and the test driver then lost it against a fence, from
 which it cannot reverse (Triangle, Circle, L1, L2, R1 and R2, each held alone, do not select reverse). With `--gas=60`
@@ -139,7 +139,8 @@ it drove the lap; `--gas=110` still failed. That run needs the driver itself to 
     python3 tools/probe.py DISC.iso marco --resume CHECKPOINT --frames 16500 --every 150 --pilot --env PS2_TEST_DRAW_EVERY=150 \
         --pilot-arg=--path=LAP.json --pilot-arg=--top=18 --pilot-arg=--grip=4 --pilot-arg=--brake=7 --pilot-arg=--gas=60
 
-**Vulkan against the software renderer.** 35 frames, redrawn in software from the same checkpoints and inputs. Up to 104
+**Vulkan against the software renderer.** 80 frames from the same checkpoints and inputs; on Marco Strada the test driver
+gave identical inputs on both for the whole lap. Up to 104
 pixels on the edges of the tyre gauge differ, by up to 127 levels. Outside the gauge:
 
 | Course | Frames | Largest difference | Pixels over 2 levels in a frame |
@@ -148,7 +149,7 @@ pixels on the edges of the tyre gauge differ, by up to 127 levels. Outside the g
 | Speediapolis Ring | 4 | 8 levels (one frame), else 2 | 4 in that frame, else 0 |
 | Mystic Caveway | 7 | 2 levels | 0 |
 | Mirage Crossing | 10 | 2 levels | 0 |
-| Marco Strada | 10, first 100 m only | 50 levels | 4 to 30, scattered single pixels |
+| Marco Strada | 45, whole lap, and 10 of the first 100 m | 78 levels | at most 60, usually about 18, scattered |
 
 Which renderer is closer to a console is unknown. The cause of the edge pixels has not been investigated. One software
 run on Marco Strada reached its time limit after three of the frames above.
