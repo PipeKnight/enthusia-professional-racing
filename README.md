@@ -22,5 +22,7 @@ The runtime and translator are [ps2-native-recomp](https://github.com/exoteric33
 is fetched from [gt4-staticrecomp](https://github.com/AlexWooz/gt4-staticrecomp).
 
 [phill6787's EnthusiaRecomp](https://github.com/phill6787/EnthusiaRecomp) documented the disc archive
-layout, the wheel driver at boot and the course-loading stall. Its repository has no licence file, so
-only those findings were used, not its code.
+layout, the wheel driver at boot and the course-loading stall. Its repository, and
+the related [EnthusiaRecomp by Lilicris12](https://github.com/Lilicris12/EnthusiaRecomp), had no licence file on
+24 December 2026 (commits `94be569` and `23142f7`). No code from either is included here so far. The function list of
+the first was compared with this translation and gave no entry point that the game refers to and this translation lacks.
