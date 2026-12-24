@@ -34,7 +34,7 @@ def main():
     parser.add_argument("--sound", action="store_true", help="save the sound chip output as chip.wav")
     parser.add_argument("--inputs", type=Path, help="replay inputs.txt from a --pilot run as plain pad input")
     parser.add_argument("--env", action="append", default=[], metavar="PS2_NAME=VALUE")
-    parser.add_argument("extra", nargs="*", help="further runner options after --")
+    parser.add_argument("--window", action="store_true", help="go through the window code, which reads controllers")
     args = parser.parse_args()
     work = args.work.resolve()
     out = work / "probes" / args.name
@@ -52,6 +52,8 @@ def main():
         command += ["--press", press]
     if args.inputs:
         rows = [tuple(map(int, line.split())) for line in args.inputs.read_text().splitlines()]
+        if len(rows[0]) == 5:  # with pedal pressures, which --press cannot give
+            args.pilot, args.driver, args.pilot_arg, rows = True, "replay.py", [f"--inputs={args.inputs.resolve()}"], []
         for (frame, buttons, stick), (end, _, _) in zip(rows, [*rows[1:], (args.frames + 1, 0, 0)]):
             command += ["--axis", f"{frame}:lx:{stick}:{end - frame}"]
             for bit, name in ((14, "cross"), (15, "square")):
@@ -88,7 +90,7 @@ def main():
             driver += ["--resume", args.resume.with_name("pilot.json")]
         pilot = subprocess.Popen([*map(str, driver)])
     with (out / "boot.log").open("wb") as log:
-        runner = subprocess.Popen([*map(str, command), *args.extra], cwd=game, env=env, stdout=log,
+        runner = subprocess.Popen([*map(str, command), *(["--window"] if args.window else [])], cwd=game, env=env, stdout=log,
                                   stderr=subprocess.STDOUT)
         code = "timeout"
         # Count seconds in which this script itself ran: the shared server freezes whole job groups for minutes.

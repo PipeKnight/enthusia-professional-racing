@@ -206,3 +206,37 @@ the stage list opens stage 2 (Smart Fortwo).
 `mcformat.py check` finds no errors. A new process, from power-on with only that card, starts the main menu on
 Driving Revolution, shows S for stage 1 and opens stage 2. Another start with that card shows
 the career history unchanged: week 1, Rev City, Novice Challenge, 6/6, dated week 2. Route: `tests/challenge.route`.
+
+## 2026-12-24 · Racing trigger layout scaled to the game
+
+The brake has a curve of its own: the code after the throttle's (`0x001467B4` to `0x0014683C`) limits the scaled Square
+value to 0.5 and doubles it. After the rest value of 16, full throttle needs a pressure of 76 on Cross and full brake 136
+on Square.
+
+`patches/pad-pedal-range.patch` adds a per-game setting to the shared pad backend: `PS2_PAD_PEDAL_RANGE` gives the first
+and the full pressure of both pedals, and the analog triggers of the racing layout and the pedals of the wheel layout are
+spread over it. Enthusia's value, `17-76,17-136`, is in `tools/controls.py`. Face buttons, keys and the classic layout
+keep their pressures; a value that makes no sense is reported and ignored.
+
+**Tested by a program with a virtual controller, not by hand.** `tools/check_triggers.py` drives the running game through
+the window code and the pad protocol and reads the throttle and brake it stores (0 to 31, word at `0x00376F08`):
+
+| Held | Classic | Racing, not scaled | Racing |
+| --- | --- | --- | --- |
+| nothing | 0 / 0 | 0 / 0 | 0 / 0 |
+| right trigger, light (1/8) | 0 / 0 | 8 / 0 | 3 / 0 |
+| right trigger, half | 0 / 0 | 31 / 0 | 15 / 0 |
+| right trigger, 3/4 | 0 / 0 | 31 / 0 | 23 / 0 |
+| right trigger, full | 0 / 0 | 31 / 0 | 31 / 0 |
+| left trigger, light | 0 / 0 | 0 / 4 | 0 / 4 |
+| left trigger, half | 0 / 0 | 0 / 28 | 0 / 15 |
+| left trigger, 3/4 | 0 / 0 | 0 / 31 | 0 / 23 |
+| left trigger, full | 0 / 0 | 0 / 31 | 0 / 31 |
+| right full and left half | 0 / 0 | 31 / 28 | 31 / 15 |
+| right half and R1 | 0 / 0 | 31 / 0 | 15 / 0 |
+| right half and A | 31 / 0 | 31 / 0 | 31 / 0 |
+| X | 0 / 31 | 0 / 31 | 0 / 31 |
+
+The backend's own pad test has new checks for the setting (31 per layout: racing, classic, and a wrong value) and its
+older ones for the classic, racing and wheel layouts still pass (78, 89 and 22). The scaled wheel pedals are not tested
+in the game. No real controller has been used.

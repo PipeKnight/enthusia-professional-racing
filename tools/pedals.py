@@ -30,7 +30,8 @@ def read(address, size):
     return replies.read(size)
 
 
-with open(args.folder / "path.txt", "w") as path:
+held = None
+with open(args.folder / "path.txt", "w") as path, open(args.folder / "inputs.txt", "w") as inputs:
     while len(header := replies.read(8)) == 8:
         frame = struct.unpack("<Q", header)[0]
         place = struct.unpack("<3f", read(struct.unpack("<I", read(CARS, 4))[0] + PLACE, 12))
@@ -47,4 +48,8 @@ with open(args.folder / "path.txt", "w") as path:
             (args.folder / "ram.bin").write_bytes(read(0, 32 << 20))
         if throttle:
             commands.write(b"P" + struct.pack("<BB", 14, throttle))
-        commands.write(b"G" + struct.pack("<HBB", (CROSS if throttle else 0) | (SQUARE if brake else 0), 128, brake))
+        buttons = (CROSS if throttle else 0) | (SQUARE if brake else 0)
+        if (throttle, brake) != held:
+            held = throttle, brake
+            inputs.write(f"{frame} {buttons} 128 {throttle} {brake}\n")
+        commands.write(b"G" + struct.pack("<HBB", buttons, 128, brake))

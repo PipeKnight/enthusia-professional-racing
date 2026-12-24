@@ -104,7 +104,7 @@ def main():
     parser.add_argument("--gain", type=float, default=2.0, help="steering per radian of error")
     parser.add_argument("--lift", type=float, default=0.45, help="no throttle beyond this share of full lock")
     parser.add_argument("--top", type=float, default=36, help="speed limit, m/s")
-    parser.add_argument("--gas", type=int, default=255, help="throttle pressure; less than 255 needs this driver to replay")
+    parser.add_argument("--gas", type=int, default=255, help="throttle pressure; less than 255 is recorded with the input")
     parser.add_argument("--reverse", type=int, default=SQUARE, help="pad bits that back the car away from a wall")
     parser.add_argument("--save", type=int)
     parser.add_argument("--resume", type=Path)
@@ -130,7 +130,8 @@ def main():
             commands.write(b"G" + struct.pack("<HBB", buttons, stick, 0))
             if (buttons, stick) != held:
                 held = buttons, stick
-                inputs.write(f"{frame} {buttons} {stick}\n")
+                pressures = f" {args.gas if buttons & CROSS else 0} 0" if args.gas < 255 else ""
+                inputs.write(f"{frame} {buttons} {stick}{pressures}\n")
             if frame % 60 == 0:
                 gaps = [round(math.dist(cars[0], c)) for c in cars[1:]]
                 log.write(f"{frame} pos {cars[0][0]:.0f},{cars[0][1]:.0f} v {v:.1f} off {offset:.1f} "
