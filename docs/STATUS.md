@@ -258,5 +258,6 @@ The other four had been driven on Vulkan, so small differences between the rende
 The captures of these replays are now the references in `tests/*.sha256`. Marco Strada's input holds a throttle pressure,
 which `tools/replay.py` sends through the test hook; it reads nothing from the game.
 
-**Timing script.** `tools/measure_race.py` times two fields of six cars. It has only been tried in software on a busy
-machine, so there is no speed result yet.
+**Timing script.** `tools/measure_race.py` times two fields of six cars. A trial on Vulkan (300 frames per
+run, load average 31 to 42) finished in two minutes without compiling anything. Its means of 22 to 28 ms per frame, on
+eight and on two E-cores, were taken on a busy machine and are only a hint: 60 frames a second need 16.7 ms.

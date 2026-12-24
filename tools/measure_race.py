@@ -88,7 +88,7 @@ def main():
     parser.add_argument("disc", type=lambda p: Path(p).resolve(strict=True))
     parser.add_argument("--gs", choices=("cpu", "vulkan"), default="vulkan")
     parser.add_argument("--cpus", action="append", help="cores for taskset; may be given more than once")
-    parser.add_argument("--frames", type=int, default=1200)
+    parser.add_argument("--frames", type=int, default=600)
     parser.add_argument("--repeat", type=int, default=2)
     parser.add_argument("--limit", type=int, default=120, help="seconds before a run is stopped")
     parser.add_argument("--probes", type=Path, default=ROOT / "local/probes", help="folder of the checkpoints")
