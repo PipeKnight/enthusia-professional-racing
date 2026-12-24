@@ -1,0 +1,15 @@
+# Driving Revolution, stage 2, with the card saved after stage 1. FRAME:BUTTON:DURATION from power-on.
+# Made in three parts (to 4198, to 6098, to 8198) and not replayed in one go.
+1300:cross:6
+1500:cross:6
+2060:cross:6   # Driving Revolution
+2350:cross:6   # Ocean Bridge, stage 2
+2700:cross:6
+2850:cross:6   # OK; the car then waits at the line from 3585 to 4199
+# then challenge-2.inputs, or tools/pedals.py --gate=99:13.4 --gate=209:17.9 --gate=2000:24.6
+6150:cross:6
+6250:cross:6   # leave the result
+6700:start:6   # option menu
+7120:cross:6   # save
+7370:left:5    # overwrite
+7420:cross:6

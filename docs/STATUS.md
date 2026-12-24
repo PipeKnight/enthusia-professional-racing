@@ -261,3 +261,14 @@ which `tools/replay.py` sends through the test hook; it reads nothing from the g
 **Timing script.** `tools/measure_race.py` times two fields of six cars. A trial on Vulkan (300 frames per
 run, load average 31 to 42) finished in two minutes without compiling anything. Its means of 22 to 28 ms per frame, on
 eight and on two E-cores, were taken on a busy machine and are only a hint: 60 frames a second need 16.7 ms.
+
+## 2026-12-24 · Driving Revolution, second stage
+
+Ocean Bridge, stage 2, Smart Fortwo, software renderer, from the card saved after stage 1. `tools/pedals.py` held 30 mph
+through the first group of gates (about 60 to 95 m), 40 mph through the second (170 to 205 m) and 55 mph through the
+third (315 to 355 m): 22 of 22 PERFECT, 8,593 points, rank S, "You have cleared stage 2 perfectly!". Saved over the
+earlier file; `mcformat.py check` finds no errors. A new process, from power-on with only that card, shows S for stages 1
+and 2 and opens stage 3 (Volkswagen New Beetle, a slalom). No dispatch misses. `tests/challenge-2.route`,
+`tests/challenge-2.inputs`.
+
+Constant 27 and 40 mph did not pass, and the game said so. Stage 3 needs steering, which `tools/pedals.py` does not do.
