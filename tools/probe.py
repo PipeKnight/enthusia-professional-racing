@@ -68,7 +68,8 @@ def main():
         shutil.copyfile(args.card, out / "card.ps2")
         command += ["--memcard", out / "card.ps2"]
     env = {k: v for k, v in os.environ.items() if not k.startswith("PS2_")}
-    vu = work / "vu"
+    # One folder per kind of runner, since each deletes the programs of the others, and none that tools/measure_race.py uses.
+    vu = work / ("vu-tests" if args.build == "build" else f"vu-tests-{args.build}")
     vu.mkdir(exist_ok=True)
     env.update(PS2_EE_LIVE="0", PS2_VU_LIVE=str(vu), PS2_VU_CXX=shutil.which("clang++"), PS2_VU_LIVE_DRAIN="1",
                PS2_VU_LIVE_JOBS="2", PS2_NO_LOG_COPY="1", SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy")
