@@ -279,4 +279,31 @@ Constant 27 and 40 mph did not pass, and the game said so. Stage 3 needs steerin
 follow the runner. SSE2 stays the default and its build is unchanged. Both compile the same generated code from one
 translator. The only fused multiply-add instructions in either runner are the same 8 in the maths library of the bundled
 graphics component. With the AVX2 runner the Tsukuba lap from power-on gives all 96 reference captures and no dispatch
-miss. `probe.py`, `check_laps.py` and `measure_race.py` take `--build`. No speed comparison has been made here.
+miss. `probe.py`, `check_laps.py` and `measure_race.py` take `--build`. The speed is in the next section.
+
+## 2026-12-24 · Speed of the SSE2 and AVX2 builds
+
+Measured by the coordinator from 06:44 to 06:48 with `tools/measure_race.py`: Vulkan on the RTX 4000 SFF Ada, 400 frames, two
+runs each, on E-cores at 3.5 GHz. Our other jobs were paused and the card was free; GRID's jobs still ran on the P-cores, so
+the machine was not idle. Runners: SSE2 `c2bb2e4e`, AVX2 `82e5f9a3`. Milliseconds per frame; a 60 fps frame has 16.7.
+
+| Scene | E-cores | Build | Mean of run 1, run 2 | 50 % | 99 % | Longest |
+| --- | --- | --- | --- | --- | --- | --- |
+| Rev City, start | 8 | SSE2 | 16.19, 16.08 | 16.7 | 17.9 | 19.2 |
+| Rev City, start | 8 | AVX2 | 14.29, 14.33 | 14.7 | 15.7 | 15.8 |
+| Rev City, start | 2 | SSE2 | 15.81, 15.55 | 16.6 | 17.9 | 18.1 |
+| Rev City, start | 2 | AVX2 | 14.26, 14.38 | 14.7 | 15.7 | 15.9 |
+| Speediapolis Ring | 8 | SSE2 | 14.51, 14.59 | 14.5 | 18.2 | 18.3 |
+| Speediapolis Ring | 8 | AVX2 | 13.05, 12.98 | 13.0 | 15.9 | 16.0 |
+| Speediapolis Ring | 2 | SSE2 | 14.23, 13.03 | 13.1 | 15.8 | 15.8 |
+| Speediapolis Ring | 2 | AVX2 | 13.17, 13.10 | 13.0 | 16.0 | 16.1 |
+
+- The mean of the two runs is 9 to 11 % lower with AVX2 in three cases and 4 % lower on Speediapolis with two cores, where the
+  two SSE2 runs differ by 1.2 ms.
+- AVX2 kept every measured frame under 16.7 ms, with about 4 to 5 % to spare in the slowest ones. That is a thin reserve.
+- SSE2 does not hold 60 fps at the Rev City start: its middle frame already takes 16.6 to 16.7 ms.
+- More than two cores do not help.
+- These are two scenes of 400 frames on one computer. Other courses, whole races and slower processors are not measured.
+
+SSE2 stays the default until the automatic choice by processor in the project for The Fast and the Furious is proven; it is
+to be taken over then.
