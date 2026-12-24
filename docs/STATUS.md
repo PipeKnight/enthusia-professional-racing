@@ -372,7 +372,39 @@ also with SSE2, on the software renderer:
 - On the graphics card two race scenes gave identical captures with and without `texel-rounding`. In the menus up to the Rev
   City start, 111 captures are identical or differ by one level in at most 36 pixels.
 
-`tests/rev-city-vulkan.sha256` still belongs to the older build.
+## 2026-12-24 · Fixes from our other projects, second batch
+
+Twenty-nine more patches, from `upstream-tile-spans` to `vu1-add-immediate-guard` in `patches/order.txt`. The `upstream-*` files are later MIT commits of
+ps2-native-recomp; `upstream-vu1-xgkick-delay` replaces `vu-kick-store`. Checked with the AVX2 build on the software renderer:
+
+- All five driven laps run through from power-on, without dispatch misses. Each ends one processor cycle earlier than before.
+- 352 of 560 captures changed: per lap a median of 2,600 to 6,400 of 286,720 pixels, mostly by a few levels, single pixels by up
+  to 216. In the pictures with the largest differences, places, times and speeds are the same; fine edges and textures move slightly.
+- The reason is the arithmetic of the compiled vector programs, which now cut results toward zero as the console does. In
+  600 frames of the Rev City start (11 captures) the old and the new runner give identical pictures when the exact interpreter runs those
+  programs. So the other patches change no picture there. The new compiled programs are closer to the exact interpreter in
+  all but one of these captures by number of pixels; 6,258 pixels still differ in total, against 13,792 before.
+- `vu1-add-immediate-guard` comes from our WRC 3 port, where the new rounding alone lit dark surfaces in false colours. Here it changes no
+  picture: not in the scene above, the five laps or the 139 captures of the Rev City race on the graphics card. In the vector programs of the setup's
+  race start, 16 of the 21 sums it touches use the constants 0 and 1, which it leaves alone, and 5 add 32. The sum with 2^23 that went
+  wrong in WRC 3 does not occur.
+- Tsukuba gives the same 96 captures with the SSE2, SSE4.1 and AVX2 builds, and the rounding tests pass on all three.
+- The patches' own tests without game data pass: rounding, clean-up and clipping of the vector unit, lines in software and on the card,
+  the texture index, and the threads of the sound processor.
+
+Not checked: which patch causes the one cycle, and how a console draws the same pictures.
+
+Left out, with reasons:
+
+- `vu0-image`, `vu0-fixed-jumps`, `vu0-fast-calls`: they speed up programs of the first vector unit. This game started none in 1,000 frames
+  of the Rev City race start, and the translated program contains no instruction that starts one.
+- `gs-native32`: does not fit this patch stack. `parallel-draw` and `intel-dx12-draw` need it.
+- `achievements`, `achievements-bracket-path`: a separate feature, to be decided for all games together.
+- `multitap`, `multitap-menu`: not looked at for this game.
+- `vu-xgkick-delay`: the same correction as `upstream-vu1-xgkick-delay`.
+
+`tests/rev-city-vulkan.sha256` is new: the whole race from power-on on the graphics card (NVIDIA RTX 4000 SFF Ada), 16,700 frames, no dispatch
+misses, a capture every 120 frames, with cross also pressed for 6 frames at 16250 and 16500.
 
 ## 2026-12-24 · Steering with a wheel
 

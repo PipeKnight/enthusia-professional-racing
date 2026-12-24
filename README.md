@@ -57,7 +57,9 @@ captures stay under `local/`, outside Git.
 ## Credits
 
 The runtime and translator are [ps2-native-recomp](https://github.com/exoteric33/ps2-native-recomp)
-(MIT) at a pinned revision, with the changes in [patches/](patches/order.txt). The list of entry points
+(MIT) by exoteric33 at a pinned revision, with the changes in [patches/](patches/order.txt), most of them shared with our
+other PlayStation 2 projects. The `upstream-*.patch` files bring in later MIT commits by ripsnort, exoteric33, Stilgear and
+AsuraSerph; each file names its commits. The list of entry points
 in `tools/entries.txt` was made with the scanner of [gt4-staticrecomp](https://github.com/AlexWooz/gt4-staticrecomp).
 
 [phill6787's EnthusiaRecomp](https://github.com/phill6787/EnthusiaRecomp) documented the disc archive
