@@ -122,7 +122,7 @@ partly in software, and has not been replayed from power-on (`tests/career.route
 ## 2026-12-24 · The other five courses
 
 Free Racing, one lap, on Vulkan unless noted, driven by the test driver in parts from checkpoints (`tests/courses.route`; inputs of
-the finished laps in `tests/*.inputs`, not replayed from power-on). No dispatch misses on any course.
+the finished laps in `tests/*.inputs`, replayed from power-on further below). No dispatch misses on any course.
 
 | Course | Car | Driven | Result |
 | --- | --- | --- | --- |
@@ -240,3 +240,23 @@ the window code and the pad protocol and reads the throttle and brake it stores 
 The backend's own pad test has new checks for the setting (31 per layout: racing, classic, and a wrong value) and its
 older ones for the classic, racing and wheel layouts still pass (78, 89 and 22). The scaled wheel pedals are not tested
 in the game. No real controller has been used.
+
+## 2026-12-24 · The five laps replayed from power-on
+
+`tools/check_laps.py DISC.iso` replays each lap in one process from power-on with recorded pad input alone, software
+renderer, no memory card. All five reach the same finish; no dispatch misses. Compared with the captures of the driven laps:
+
+| Course | Frames | Shared captures | Result |
+| --- | --- | --- | --- |
+| Marco Strada | 15,150 | 46 | all identical |
+| Tsukuba Circuit | 14,400 | 41 | same pictures; at most 20 pixels differ by more than 16 levels |
+| Speediapolis Ring | 14,400 | 41 | at most 16 such pixels |
+| Mystic Caveway | 17,250 | 60 | at most 104 |
+| Mirage Crossing | 22,800 | 97 | at most 94; the part driven in software identical |
+
+The other four had been driven on Vulkan, so small differences between the renderers are expected (see the table above).
+The captures of these replays are now the references in `tests/*.sha256`. Marco Strada's input holds a throttle pressure,
+which `tools/replay.py` sends through the test hook; it reads nothing from the game.
+
+**Timing script.** `tools/measure_race.py` times two fields of six cars. It has only been tried in software on a busy
+machine, so there is no speed result yet.
