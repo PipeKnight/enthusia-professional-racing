@@ -187,15 +187,21 @@ earlier run with fixed pressures ended below the mark.
 | 64 | 1.5 m/s | 3.7 | 8.1 |
 | 80, 96, 112, 128, 192, 255 | 2.9 m/s | 6.3 | 12.8 |
 
-Holding a constant 31 to 50 mph took a pressure of about 40. Above some value between 64 and 80 more pressure changes
-nothing here. The pressure itself does reach the game: runs at 128 and 192 differ in guest memory only in copies of that
-byte and in one scaled value, 0.47 against 0.74. **Open:** whether the console also gives full throttle from there, or
-a translated instruction is wrong.
+Holding a constant 31 to 50 mph took a pressure of about 40. This is the game's own curve: the code at `0x001466E8`
+to `0x00146778` divides the scaled button value by 255, limits it to 0.25 and multiplies by 4. The value it stores
+(`0x00377248`) is 0.39, 0.56, 0.72, 0.89 and 1 for pressures of 40, 50, 60, 70 and 80. A controller therefore has partial
+throttle on Cross only for light pressure; a trigger mapped straight to it would be full after about 30 % of its travel.
 
 **Faster software runs.** `patches/test-skip-draw.patch`, from Racing Battle C1 Grand Prix (2b99856): with
 `PS2_TEST_DRAW_EVERY=n` the software renderer draws only around every n-th frame. Checked on two runs that had been
 drawn in full, the end of Mirage Crossing (1,200 frames) and the first challenge stage (1,600 frames): inputs, car
-path and all 25 shared captures are identical.
+path and all 25 shared captures are identical, and the saved states differ only inside graphics memory.
 
 **Passed.** The game's result screen: 6,800 points, rank C, "You barely made it through stage 1", then Next Stage, and
 the stage list opens stage 2 (Smart Fortwo).
+
+**Saved and reloaded.** Repeated from the career card, started from power-on, with the first gate at 26 mph: 4 PERFECT,
+1 GREAT, 10,200 points, rank S. Saved over the career file from the option menu (START after a stage);
+`mcformat.py check` finds no errors. A new process, from power-on with only that card, starts the main menu on
+Driving Revolution, shows S for stage 1 and opens stage 2. Another start with that card shows
+the career history unchanged: week 1, Rev City, Novice Challenge, 6/6, dated week 2. Route: `tests/challenge.route`.

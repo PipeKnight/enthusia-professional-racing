@@ -1,0 +1,22 @@
+# Driving Revolution, stage 1, with a card that holds a career. FRAME:BUTTON:DURATION from power-on.
+# The run was made in parts from checkpoints and has not been replayed in one go.
+1300:cross:6
+1500:cross:6
+2020:up:5      # Option
+2060:cross:6
+2420:triangle:6
+2640:down:5    # Driving Revolution
+2670:down:5
+2720:cross:6
+3120:cross:6   # guide
+3520:cross:6
+3920:cross:6
+4320:cross:6
+# then cross for 6 frames every 100 frames from 4780 to 5780: rest of the guide, Ocean Bridge, stage 1, OK
+# from 6481, tools/pedals.py: --gate=52.7:11.6 --gate=122:16.8 --gate=202:20.1 --gate=282.3:22.4 --gate=370:27.4
+8350:cross:6
+8450:cross:6   # leave the result
+8900:start:6   # option menu
+9320:cross:6   # save
+9570:left:5    # overwrite
+9620:cross:6
