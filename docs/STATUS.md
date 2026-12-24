@@ -130,11 +130,14 @@ the finished laps in `tests/*.inputs`, not replayed from power-on). No dispatch 
 | Speediapolis Ring | Nissan R390 GT1 | **whole lap** | 6th of 6, 1:30.868 |
 | Mystic Caveway (dirt) | Subaru Impreza rally car | **whole lap** | 2nd of 2, 2:20.359 |
 | Mirage Crossing (dirt, open route) | Subaru Impreza rally car | **whole route**, last part in software | 2nd of 2, 4:06.228 |
-| Marco Strada (night) | Nissan R390 GT1 | **not finished**: the car stays against a fence about 100 m after the start line | none |
+| Marco Strada (night) | Nissan R390 GT1 | **whole lap**, in software | 2nd of 2, 1:50.329 |
 
-Marco Strada is a weakness of the test driver: at full throttle the R390 spins its rear wheels and leaves its path, and
-the driver cannot reverse. Triangle, Circle, L1, L2, R1 and R2, each held alone for 190 frames at standstill, do not
-select reverse. Most of that course has therefore not been seen.
+On Marco Strada the R390 spins its rear wheels at full throttle and the test driver then lost it against a fence, from
+which it cannot reverse (Triangle, Circle, L1, L2, R1 and R2, each held alone, do not select reverse). With `--gas=60`
+it drove the lap; `--gas=110` still failed. That run needs the driver itself to be replayed:
+
+    python3 tools/probe.py DISC.iso marco --resume CHECKPOINT --frames 16500 --every 150 --pilot --env PS2_TEST_DRAW_EVERY=150 \
+        --pilot-arg=--path=LAP.json --pilot-arg=--top=18 --pilot-arg=--grip=4 --pilot-arg=--brake=7 --pilot-arg=--gas=60
 
 **Vulkan against the software renderer.** 35 frames, redrawn in software from the same checkpoints and inputs. Up to 104
 pixels on the edges of the tyre gauge differ, by up to 127 levels. Outside the gauge:
@@ -188,3 +191,11 @@ Holding a constant 31 to 50 mph took a pressure of about 40. Above some value be
 nothing here. The pressure itself does reach the game: runs at 128 and 192 differ in guest memory only in copies of that
 byte and in one scaled value, 0.47 against 0.74. **Open:** whether the console also gives full throttle from there, or
 a translated instruction is wrong.
+
+**Faster software runs.** `patches/test-skip-draw.patch`, from Racing Battle C1 Grand Prix (2b99856): with
+`PS2_TEST_DRAW_EVERY=n` the software renderer draws only around every n-th frame. Checked on two runs that had been
+drawn in full, the end of Mirage Crossing (1,200 frames) and the first challenge stage (1,600 frames): inputs, car
+path and all 25 shared captures are identical.
+
+**Passed.** The game's result screen: 6,800 points, rank C, "You barely made it through stage 1", then Next Stage, and
+the stage list opens stage 2 (Smart Fortwo).

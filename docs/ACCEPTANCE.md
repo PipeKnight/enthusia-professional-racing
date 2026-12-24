@@ -11,7 +11,7 @@ Nothing here is accepted until STATUS.md links a capture, log or test for it.
 | Car preview (other port: flat blocks, no car) | seen; matches the software renderer within 2 levels |
 | Course load (other port: stalls) | all six unlocked courses load |
 | Starting grid: cars, track, HUD | seen on Rev City |
-| Finished race and results screen | five of six unlocked courses, by the test driver; Marco Strada open; none by a person |
+| Finished race and results screen | all six unlocked courses and the first challenge stage, by the test driver; none by a person |
 | Same corner after light and hard braking | differs as expected; not compared with a console |
 | Memory card: save, exit, reload | settings and the first career result survive a restart |
 | Pressure on Cross and Square, sent by a program | both read by the game; throttle is full from a pressure below 80, not explained |
