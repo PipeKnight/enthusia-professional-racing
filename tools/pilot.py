@@ -23,9 +23,12 @@ class Pilot:
 
     def __init__(self, args, state=None, path=None):
         self.a = args
+        self.gas = args.gas
         self.s = state or {"path": path or [], "closed": bool(path), "last": None, "at": None, "yaw": None, "slow": 0,
                            "back": 0, "travel": 0.0}
-        self.corner = [self.corner_speed(i) for i in range(len(self.s["path"]))]
+        if args.speeds and len(self.s["path"][0]) < 3:
+            raise SystemExit("--speeds needs a lap with a speed at each point (tools/lap.py)")
+        self.corner = [args.speeds * p[2] if args.speeds else self.corner_speed(i) for i, p in enumerate(self.s["path"])]
 
     def point(self, i):
         path = self.s["path"]
@@ -62,18 +65,18 @@ class Pilot:
         v = math.hypot(vx, vz)
         count = len(s["path"])
         if s["at"] is None:
-            s["at"] = min(range(count), key=lambda i: math.dist(s["path"][i], me))
+            s["at"] = min(range(count), key=lambda i: math.dist(s["path"][i][:2], me))
         window = range(s["at"] - 3, s["at"] + 15)
-        at = min(window, key=lambda i: math.dist(self.point(i), me))
+        at = min(window, key=lambda i: math.dist(self.point(i)[:2], me))
         s["at"] = at if s["closed"] else max(0, min(count - 1, at))
-        offset = math.dist(self.point(at), me)
+        offset = math.dist(self.point(at)[:2], me)
         yaw = math.atan2(vz, vx) if v > 3 else s["yaw"]
         if yaw is None:
             ahead = self.point(at + 3)
             yaw = math.atan2(ahead[1] - me[1], ahead[0] - me[0])
         turn = math.remainder(yaw - s["yaw"], math.tau) if s["yaw"] is not None else 0.0
         s["yaw"] = yaw
-        tx, tz = self.point(at + max(2, round((6 + 0.33 * v) / STEP)))
+        tx, tz = self.point(at + max(2, round((6 + a.look * v) / STEP)))[:2]
         error = math.remainder(math.atan2(tz - me[1], tx - me[0]) - yaw, math.tau) if math.dist((tx, tz), me) > 1 else 0.0
         limit = a.top
         for i in range(50):
@@ -81,6 +84,14 @@ class Pilot:
                 break
             corner = self.corner[(at + i) % count] if s["closed"] else self.corner[max(0, at + i)]
             limit = min(limit, math.sqrt(corner ** 2 + 2 * a.brake * max(0, i - 2) * STEP))
+        if a.traffic:  # brake for a slower car straight ahead
+            if yaw is not None and s.get("others"):
+                for old, new in zip(s["others"], cars[1:]):
+                    dx, dz = new[0] - me[0], new[1] - me[1]
+                    ahead, aside = dx * math.cos(yaw) + dz * math.sin(yaw), dz * math.cos(yaw) - dx * math.sin(yaw)
+                    if 0 < ahead < 40 and abs(aside) < 2.2:
+                        limit = min(limit, math.sqrt((60 * math.dist(old, new)) ** 2 + 2 * a.brake * max(0, ahead - a.traffic)))
+            s["others"] = cars[1:]
         if s["back"]:  # against a wall: back out with opposite lock
             s["back"] -= 1
             return a.reverse, 128 - int(110 * math.copysign(1, error)), v, offset
@@ -88,7 +99,15 @@ class Pilot:
         s["travel"] += v / 60
         if s["slow"] > 150:
             s["slow"], s["back"] = 0, 100
-        steer = max(-1.0, min(1.0, a.gain * error - 6.0 * turn))
+        if a.dead:  # aim for the turning rate that leads to the target point, through the measured response of the stick
+            rate = 2 * v * math.sin(error) / max(6.0, math.dist((tx, tz), me))
+            most = a.grip / max(v, 5.0)
+            rate = max(-most, min(most, rate + a.damp * (rate - 60 * turn)))
+            steer = math.copysign(min(1.0, a.dead + abs(rate) / a.rate), rate)
+            if a.share:  # the throttle gets the grip that the corner leaves; pressure 16 is none and 76 is full
+                self.gas = 16 + round(60 * max(a.share, math.sqrt(max(0.0, 1 - (v * rate / a.grip) ** 2))))
+        else:
+            steer = max(-1.0, min(1.0, a.gain * error - 6.0 * turn))
         stick = max(0, min(255, int(128 + 127 * steer)))
         buttons = SQUARE if v > limit + 1.0 else CROSS if v < limit and (abs(steer) < a.lift or v < 12) else 0
         return buttons, stick, v, offset
@@ -102,7 +121,14 @@ def main():
     parser.add_argument("--grip", type=float, default=7.0, help="cornering, m/s2")
     parser.add_argument("--brake", type=float, default=6.0, help="braking, m/s2")
     parser.add_argument("--gain", type=float, default=2.0, help="steering per radian of error")
+    parser.add_argument("--dead", type=float, default=0, help="share of the stick the game ignores (measured: 0.4); replaces --gain")
+    parser.add_argument("--rate", type=float, default=1.2, help="with --dead: rad/s for a full stick beyond the dead part")
+    parser.add_argument("--damp", type=float, default=0.4, help="with --dead: correction by the difference to the actual turning rate")
+    parser.add_argument("--share", type=float, default=0, help="with --dead: ease the throttle in corners, at least this share")
+    parser.add_argument("--traffic", type=float, default=0, help="keep this many metres behind a slower car straight ahead")
     parser.add_argument("--lift", type=float, default=0.45, help="no throttle beyond this share of full lock")
+    parser.add_argument("--look", type=float, default=0.33, help="seconds of travel to look ahead for steering")
+    parser.add_argument("--speeds", type=float, default=0, help="share of the speeds stored with the lap, instead of --grip")
     parser.add_argument("--top", type=float, default=36, help="speed limit, m/s")
     parser.add_argument("--gas", type=int, default=255, help="throttle pressure; less than 255 is recorded with the input")
     parser.add_argument("--reverse", type=int, default=SQUARE, help="pad bits that back the car away from a wall")
@@ -114,7 +140,7 @@ def main():
     commands = open(args.folder / "commands", "wb", 0)
     replies = open(args.folder / "replies", "rb")
     held = None
-    with open(args.folder / "inputs.txt", "w") as inputs, open(args.folder / "pilot.txt", "w") as log:
+    with open(args.folder / "inputs.txt", "w") as inputs, open(args.folder / "pilot.txt", "w") as log, open(args.folder / "cars.txt", "w") as everyone:
         while len(header := replies.read(8)) == 8:
             frame = struct.unpack("<Q", header)[0]
             commands.write(b"R" + struct.pack("<II", CARS, 4))
@@ -125,13 +151,15 @@ def main():
                 x, _, z = struct.unpack("<3f", replies.read(12))
                 cars.append((x, z))
             buttons, stick, v, offset = pilot.step(cars)
-            if buttons & CROSS and args.gas < 255:
-                commands.write(b"P" + struct.pack("<BB", 14, args.gas))
+            gas = pilot.gas if buttons & CROSS else 0
+            if buttons & CROSS and pilot.gas < 255:
+                commands.write(b"P" + struct.pack("<BB", 14, gas))
             commands.write(b"G" + struct.pack("<HBB", buttons, stick, 0))
-            if (buttons, stick) != held:
-                held = buttons, stick
-                pressures = f" {args.gas if buttons & CROSS else 0} 0" if args.gas < 255 else ""
+            if (buttons, stick, gas) != held:
+                held = buttons, stick, gas
+                pressures = f" {gas} {255 if buttons & SQUARE else 0}" if args.gas < 255 or args.share else ""
                 inputs.write(f"{frame} {buttons} {stick}{pressures}\n")
+            everyone.write(" ".join([str(frame), *(f"{x:.3f} {z:.3f}" for x, z in cars)]) + "\n")
             if frame % 60 == 0:
                 gaps = [round(math.dist(cars[0], c)) for c in cars[1:]]
                 log.write(f"{frame} pos {cars[0][0]:.0f},{cars[0][1]:.0f} v {v:.1f} off {offset:.1f} "
