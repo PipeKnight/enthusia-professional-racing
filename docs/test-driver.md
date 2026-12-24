@@ -1,6 +1,6 @@
 # Test driver for finishing races (from Enthusia, 23 December 2026)
 
-Files on drig-1, in ~/recomp/projects/enthusia-professional-racing:
+Local files, relative to the project folder:
 - patches/test-driver.patch: PS2_DRIVE=<commands pipe>,<replies pipe>. Once per frame another process can read guest
   RAM and set the pad, with pressure for Cross and Square. Inactive without the variable. Applied on top of the Tourist Trophy patch stack.
 - tools/pilot.py: follows the path of a computer opponent. Only CARS, STRIDE and COUNT are specific to a game.
