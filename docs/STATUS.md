@@ -307,3 +307,23 @@ the machine was not idle. Runners: SSE2 `c2bb2e4e`, AVX2 `82e5f9a3`. Millisecond
 
 SSE2 stays the default until the automatic choice by processor in the project for The Fast and the Furious is proven; it is
 to be taken over then.
+
+## 2026-12-24 · Both challenge stages from power-on with pad input alone
+
+Stages 1 and 2 of Driving Revolution, each in one run from power-on, played only from recorded pad input: the menu presses in
+`tests/challenge.route` and `challenge-2.route`, and buttons, stick and pedal pressures in the `.inputs` files beside them.
+Nothing read the game while it ran. Stage 1 started from a card with a career, stage 2 from the card that stage 1 had saved.
+
+| Stage | Result | Same as the first drive |
+| --- | --- | --- |
+| 1 | 4 PERFECT, 1 GREAT, 10,200 points, S | yes, all 19 shared captures up to the result screen identical |
+| 2 | 22 of 22 PERFECT, 8,593 points, S | yes, same result screen |
+
+A third start with the card from stage 2 shows S for both stages. `mcformat.py check` finds no errors on either card; no dispatch
+misses. The menus after the results differ from the first drives only in the picture behind them: those drives were made in
+parts with `PS2_TEST_DRAW_EVERY`, which had skipped the frame that the game keeps as background.
+
+    python3 tools/probe.py DISC.iso stage1 --card CAREER.ps2 --route tests/challenge.route --inputs tests/challenge.inputs \
+        --frames 10400 --every 50
+    python3 tools/probe.py DISC.iso stage2 --card local/probes/stage1/card.ps2 --route tests/challenge-2.route \
+        --inputs tests/challenge-2.inputs --frames 8200 --every 50

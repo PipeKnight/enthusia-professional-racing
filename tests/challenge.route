@@ -1,5 +1,5 @@
 # Driving Revolution, stage 1, with a card that holds a career. FRAME:BUTTON:DURATION from power-on.
-# The run was made in parts from checkpoints and has not been replayed in one go.
+# Replayed in one go on 24 December 2026 with challenge.inputs: rank S, 10,200 points, saved.
 1300:cross:6
 1500:cross:6
 2020:up:5      # Option
@@ -12,8 +12,18 @@
 3520:cross:6
 3920:cross:6
 4320:cross:6
-# then cross for 6 frames every 100 frames from 4780 to 5780: rest of the guide, Ocean Bridge, stage 1, OK
-# from 6481, tools/pedals.py: --gate=52.7:11.6 --gate=122:16.8 --gate=202:20.1 --gate=282.3:22.4 --gate=370:27.4
+4780:cross:6   # rest of the guide, Ocean Bridge, stage 1, OK
+4880:cross:6
+4980:cross:6
+5080:cross:6
+5180:cross:6
+5280:cross:6
+5380:cross:6
+5480:cross:6
+5580:cross:6
+5680:cross:6
+5780:cross:6
+# from 6481 challenge.inputs; it was made with tools/pedals.py --gate=52.7:11.6 --gate=122:16.8 --gate=202:20.1 --gate=282.3:22.4 --gate=370:27.4
 8350:cross:6
 8450:cross:6   # leave the result
 8900:start:6   # option menu
