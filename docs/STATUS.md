@@ -272,3 +272,11 @@ and 2 and opens stage 3 (Volkswagen New Beetle, a slalom). No dispatch misses. `
 `tests/challenge-2.inputs`.
 
 Constant 27 and 40 mph did not pass, and the game said so. Stage 3 needs steering, which `tools/pedals.py` does not do.
+
+## 2026-12-24 · Choice between SSE2 and AVX2
+
+`tools/build.py --cpu avx2` compiles the runner with `-mavx2 -ffp-contract=off` into `local/build-avx2`; the vector programs
+follow the runner. SSE2 stays the default and its build is unchanged. Both compile the same generated code from one
+translator. The only fused multiply-add instructions in either runner are the same 8 in the maths library of the bundled
+graphics component. With the AVX2 runner the Tsukuba lap from power-on gives all 96 reference captures and no dispatch
+miss. `probe.py`, `check_laps.py` and `measure_race.py` take `--build`. No speed comparison has been made here.

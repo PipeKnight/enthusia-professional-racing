@@ -34,6 +34,7 @@ def main():
     parser.add_argument("--sound", action="store_true", help="save the sound chip output as chip.wav")
     parser.add_argument("--inputs", type=Path, help="replay inputs.txt from a --pilot run as plain pad input")
     parser.add_argument("--env", action="append", default=[], metavar="PS2_NAME=VALUE")
+    parser.add_argument("--build", default="build", help="folder of the runner under --work, such as build-avx2")
     parser.add_argument("--window", action="store_true", help="go through the window code, which reads controllers")
     args = parser.parse_args()
     work = args.work.resolve()
@@ -45,7 +46,7 @@ def main():
     if args.route:
         presses += [line.split("#")[0].strip() for line in args.route.read_text().splitlines()
                     if line.split("#")[0].strip()]
-    command = [work / "build/ps2run", program, "--disc", args.disc.resolve(strict=True), video_mode(program),
+    command = [work / args.build / "ps2run", program, "--disc", args.disc.resolve(strict=True), video_mode(program),
                "--game-dir", out, "--quick-dir", out, "--no-record", "--frames", str(args.frames),
                "--frame-every", str(args.every), "--frames-dir", out, "--misses", out / "misses.txt"]
     for press in presses:

@@ -1,9 +1,9 @@
 """Time two full fields of six cars, Rev City from before the start and Speediapolis Ring just after it, unpaced and without pictures.
 
-    python3 -B tools/measure_race.py DISC.iso [--gs vulkan] [--cpus 12-19 --cpus 12-13]
+    python3 -B tools/measure_race.py DISC.iso [--gs vulkan] [--cpus 12-19 --cpus 12-13] [--build local/build-avx2]
 
-Resumes local checkpoints and replays recorded pad input. A first run per scene is not counted; it fills the caches. After that a run
-that had to compile a vector program stops the script. "mean" is the runtime's own PS2_TIME figure. The percentiles come from one extra
+Resumes local checkpoints and replays recorded pad input. Runs before the first timed one of a scene are not counted; they are
+repeated until every vector program is compiled. After that a run that had to compile one stops the script. "mean" is the runtime's own PS2_TIME figure. The percentiles come from one extra
 run in which this script takes the time at every video frame; that costs a little and is only comparable with itself.
 60 frames a second need 16.7 ms. No window, scaling or sound device is involved, so a real game has more to do.
 Nothing here is evidence unless the cores and the graphics card are otherwise idle; the load average is printed for that reason.
@@ -26,7 +26,7 @@ SCENES = {"Rev City, start": ("grid1", 7900, ["7520:cross:6", "7800:cross:599"],
           "Speediapolis Ring": ("course4", 8460, [], "speediapolis-ring.inputs")}
 
 
-def run(args, scene, cpus, stamps=False):
+def run(args, scene, cpus, stamps=False, warm=False):
     state, first, presses, recorded = SCENES[scene]
     state = args.probes / state / "checkpoint.state"
     last = first + args.frames
@@ -34,11 +34,13 @@ def run(args, scene, cpus, stamps=False):
     program = program_in(game)
     with tempfile.TemporaryDirectory(dir=ROOT / "local") as folder:
         folder = Path(folder)
-        command = [ROOT / "local/build/ps2run", program, "--disc", args.disc, video_mode(program), "--game-dir", folder, "--quick-dir", folder,
+        command = [args.build / "ps2run", program, "--disc", args.disc, video_mode(program), "--game-dir", folder, "--quick-dir", folder,
                    "--no-record", "--load-state", state, "--frames", last + 5, "--misses", folder / "misses.txt"]
         env = {k: v for k, v in os.environ.items() if not k.startswith("PS2_")}
-        env.update(PS2_EE_LIVE="0", PS2_VU_LIVE=str(ROOT / "local/vu"), PS2_VU_CXX=shutil.which("clang++"), PS2_NO_LOG_COPY="1",
+        env.update(PS2_EE_LIVE="0", PS2_VU_LIVE=str(args.vu), PS2_VU_CXX=shutil.which("clang++"), PS2_NO_LOG_COPY="1",
                    SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy")
+        if warm:  # wait for every vector program instead of going on without it
+            env["PS2_VU_LIVE_DRAIN"] = "1"
         env.update({"PS2_GS": "cpu"} if args.gs == "cpu" else {"PS2_GPU_BACKEND": "vulkan"})
         rows = [tuple(map(int, line.split())) for line in (ROOT / "tests" / recorded).read_text().splitlines()]
         rows = [row for row in rows if row[0] <= last + 5]
@@ -92,12 +94,22 @@ def main():
     parser.add_argument("--repeat", type=int, default=2)
     parser.add_argument("--limit", type=int, default=120, help="seconds before a run is stopped")
     parser.add_argument("--probes", type=Path, default=ROOT / "local/probes", help="folder of the checkpoints")
+    parser.add_argument("--build", type=lambda p: Path(p).resolve(strict=True), default=ROOT / "local/build",
+                        help="folder of the runner; a vu folder in it is used for the vector programs")
     args = parser.parse_args()
+    args.vu = args.build / "vu"
+    if not args.vu.is_dir():
+        args.vu = ROOT / ("local/vu" if args.build.name == "build" else f"local/vu-{args.build.name}")
+        args.vu.mkdir(exist_ok=True)
     cores = args.cpus or ["12-19", "12-13"]
     began = time.monotonic()
-    print(f"{args.gs}, {args.frames} frames per run, load average before {os.getloadavg()[0]:.1f}", flush=True)
+    print(f"{args.build.name}, {args.gs}, {args.frames} frames per run, load average before {os.getloadavg()[0]:.1f}", flush=True)
     for scene in SCENES:
-        run(args, scene, cores[0])
+        for _ in range(4):
+            if not run(args, scene, cores[0], warm=True)[1]:
+                break
+        else:
+            raise SystemExit(f"{scene}: vector programs are still being compiled after four warm-up runs")
         for cpus in cores:
             means = [run(args, scene, cpus) for _ in range(args.repeat)]
             frames = run(args, scene, cpus, stamps=True)
