@@ -71,10 +71,14 @@ def main():
             raise SystemExit(f"Vector programs were not reused:\n{logs['window again'][-4000:]}")
         print(f"Package: runner built and run at 50 Hz and in a window; {built} vector programs compiled once and reused")
         subprocess.run(["cmake", "--build", work / "build", "-j", str(args.jobs), "--target", "ps2padtest"], check=True)
-        for layout in ("classic", "racing-triggers", "wheel"):  # with this game's pedal ranges and wheel curve
-            subprocess.run([work / ("build/ps2padtest" + desktop.EXE)], cwd=work, check=True, timeout=120, stdout=subprocess.DEVNULL,
-                           env=dict(env, **controls.environment(layout)))
-        print("Package: controller tests passed for the classic, racing trigger and wheel layouts")
+        # Each layout as it is, then this game's own settings. The wheel test expects plain pedals; the pedal ranges have their own test.
+        for layout, extra in (("classic", {}), ("racing-triggers", {}), ("wheel", {}),
+                              ("racing-triggers", {"PS2_PAD_PEDAL_RANGE": controls.PEDAL_RANGE}), ("wheel", {"PS2_PAD_WHEEL_CURVE": controls.WHEEL_CURVE})):
+            test = subprocess.run([work / ("build/ps2padtest" + desktop.EXE)], cwd=work, timeout=120, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                  text=True, errors="replace", env=dict(env, PS2_PAD_PROFILE=layout, **extra))
+            if test.returncode:
+                raise SystemExit(f"Controller test, {layout} {extra}: exit {test.returncode}\n{test.stdout[-3000:]}")
+        print("Package: controller tests passed for the classic, racing trigger and wheel layouts, this game's pedal ranges and its wheel curve")
 
 
 if __name__ == "__main__":
