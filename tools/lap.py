@@ -15,6 +15,7 @@ def main():
     parser.add_argument("runs", type=Path, nargs="+")
     parser.add_argument("--car", type=int, required=True, help="0 is the player")
     parser.add_argument("--lap", type=int, default=2, help="laps count from the first logged frame")
+    parser.add_argument("--skip", type=float, default=0, help="start the lap this many seconds into the log, past a standing start")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     rows = {}
@@ -22,7 +23,7 @@ def main():
         for line in (run / "cars.txt").read_text().splitlines():
             frame, *values = line.split()
             rows[int(frame)] = tuple(map(float, values[2 * args.car:2 * args.car + 2]))
-    frames = sorted(rows)
+    frames = sorted(rows)[round(60 * args.skip):]
     # lap boundaries: passing closest to a point well into the run after having been far away
     origin, starts, away = rows[frames[0]], [frames[0]], False
     for a, b, c in zip(frames, frames[1:], frames[2:]):

@@ -116,7 +116,7 @@ power-on with only that card, shows AUTO LOAD, CONTINUE and a history entry for 
 Challenge, 6/6, 0 points, March, dated week 2. No dispatch misses. Car records move in memory between modes,
 so both test drivers now find them through the pointer above.
 
-Not seen: a career win, a prize car, tuning, Rest or Change Car. The race was run in parts, partly on Vulkan and
+Not seen then: a career win, a prize car, tuning, Rest or Change Car (all but Change Car: see "A career race won"). The race was run in parts, partly on Vulkan and
 partly in software, and has not been replayed from power-on (`tests/career.route`, `tests/career-race.inputs`).
 
 ## 2026-12-24 · The other five courses
@@ -327,3 +327,29 @@ parts with `PS2_TEST_DRAW_EVERY`, which had skipped the frame that the game keep
         --frames 10400 --every 50
     python3 tools/probe.py DISC.iso stage2 --card local/probes/stage1/card.ps2 --route tests/challenge-2.route \
         --inputs tests/challenge-2.inputs --frames 8200 --every 50
+
+## 2026-12-24 · A career race won, saved and still there after a restart
+
+Enthusia Life from New Game, Mazda Cosmo Sport, week 2 of the second month, Mystic Caveway, Novice Challenge, two cars: **1st of 2**,
+best lap 1:39.905, about 300 yards ahead of a 1956 VW Beetle. The game then showed "CAR UNLOCKED! 1956 Beetle Type 1", level 2 for
+driver and car, one weight reduction for the Cosmo, 12 ranking points and rank 993 instead of 1000.
+
+**From power-on.** New Game to the ranking points, 35,900 frames, ran in one process with recorded pad input alone
+(`tests/career-win.route`, `tests/career-win.inputs`), without a dispatch miss. The last result screens and the save (from
+frame 35,098) continued from a checkpoint of that run, so the save itself has not been part of the uninterrupted run.
+
+**After a restart.** A new process, from power-on with only the saved card, offers CONTINUE and shows the history: week 01/02/01 rest,
+week 01/02/02 Mystic Caveway, Novice Challenge, odds 1.2, a crown, 1/2, 12 points, rank 993. `mcformat.py check` finds no errors.
+
+**How the race was found and driven.** Lower odds mean a better chance. The week 1 lists of all 12 starting cars and weeks 2 to 12 for
+the Cosmo and 2 to 10 for the Suzuki Cappuccino were read from the screen; this race had the lowest odds, 1.2. Retiring from the start
+menu cost no Enthu points and moved the calendar on a week; REST does the same and restores the points. Before that the best of
+the tuned drives with the Cosmo on Autumn Hill, six cars, was 5th. `tools/pilot.py` drove along the opponent's own lap at 1.2 times its speed
+and passed it on the outside (`--aside`); all four settings tried won. The driver reads car positions, the recorded replay does not.
+
+    python3 tools/lap.py local/probes/RUN --car 1 --lap 1 --skip 25 --out local/paths/cave-beetle.json
+    python3 tools/pilot.py ... --path=local/paths/cave-beetle.json --speeds=1.2 --aside=-2.4 --grip=6.5 --brake=5 \
+        --look=0.4 --lift=2 --dead=0.4 --share=0.3 --top=45 --traffic=6
+
+Seen: Rest, retiring, unlocking a car, a level-up of driver and car. Not seen: Change Car, the prize car in a race, RIV events,
+other seasons. No person has played the career.

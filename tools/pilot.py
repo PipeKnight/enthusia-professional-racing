@@ -52,6 +52,21 @@ class Pilot:
             if len(path) > 4:
                 self.corner[-5] = self.corner_speed(len(path) - 5)
 
+    def pass_side(self, cars, yaw, at):
+        """Metres to the left of the path (negative: right). Picks a side when a car comes near, keeps it until past."""
+        s, a = self.s, self.a
+        near = [c for c in cars[1:] if -7 < (c[0] - cars[0][0]) * math.cos(yaw) + (c[1] - cars[0][1]) * math.sin(yaw) < 25
+                and math.dist(c, cars[0]) < 25]
+        if near and not s.get("side"):
+            b, c, d, e = self.point(at + 3), self.point(at + 5), self.point(at + 18), self.point(at + 20)
+            bend = math.remainder(math.atan2(e[1] - d[1], e[0] - d[0]) - math.atan2(c[1] - b[1], c[0] - b[0]), math.tau)
+            s["side"] = a.aside * math.copysign(1, bend)  # the inside of what comes next
+        elif not near:
+            s["side"] = 0
+        now = s.get("aside", 0.0)
+        s["aside"] = now + max(-0.05, min(0.05, s["side"] - now))
+        return s["aside"]
+
     def step(self, cars):
         s, a = self.s, self.a
         me = cars[0]
@@ -76,7 +91,14 @@ class Pilot:
             yaw = math.atan2(ahead[1] - me[1], ahead[0] - me[0])
         turn = math.remainder(yaw - s["yaw"], math.tau) if s["yaw"] is not None else 0.0
         s["yaw"] = yaw
-        tx, tz = self.point(at + max(2, round((6 + a.look * v) / STEP)))[:2]
+        lead = at + max(2, round((6 + a.look * v) / STEP))
+        tx, tz = self.point(lead)[:2]
+        if a.aside:  # leave the path sideways to go round a car
+            before, after = self.point(lead - 1), self.point(lead + 1)
+            along = max(0.1, math.dist(before[:2], after[:2]))
+            aside = self.pass_side(cars, yaw, at)
+            tx -= aside * (after[1] - before[1]) / along
+            tz += aside * (after[0] - before[0]) / along
         error = math.remainder(math.atan2(tz - me[1], tx - me[0]) - yaw, math.tau) if math.dist((tx, tz), me) > 1 else 0.0
         limit = a.top
         for i in range(50):
@@ -126,6 +148,7 @@ def main():
     parser.add_argument("--damp", type=float, default=0.4, help="with --dead: correction by the difference to the actual turning rate")
     parser.add_argument("--share", type=float, default=0, help="with --dead: ease the throttle in corners, at least this share")
     parser.add_argument("--traffic", type=float, default=0, help="keep this many metres behind a slower car straight ahead")
+    parser.add_argument("--aside", type=float, default=0, help="go round a car this many metres beside the path; negative: on the outside")
     parser.add_argument("--lift", type=float, default=0.45, help="no throttle beyond this share of full lock")
     parser.add_argument("--look", type=float, default=0.33, help="seconds of travel to look ahead for steering")
     parser.add_argument("--speeds", type=float, default=0, help="share of the speeds stored with the lap, instead of --grip")
