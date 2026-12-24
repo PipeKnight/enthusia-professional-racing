@@ -36,10 +36,13 @@ def main():
     parser.add_argument("--env", action="append", default=[], metavar="PS2_NAME=VALUE")
     parser.add_argument("--build", default="build", help="folder of the runner under --work, such as build-avx2")
     parser.add_argument("--window", action="store_true", help="go through the window code, which reads controllers")
+    parser.add_argument("--wheel", type=Path, help="wheel calibration (wheel.ini) for the wheel layout, with --window")
     args = parser.parse_args()
     work = args.work.resolve()
     out = work / "probes" / args.name
     out.mkdir(parents=True)
+    if args.wheel:
+        shutil.copyfile(args.wheel, out / "wheel.ini")  # where the window code looks, beside its keys.ini
     game = work / "game"
     program = program_in(game)
     presses = list(args.press)

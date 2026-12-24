@@ -38,6 +38,7 @@ def run(args, scene, cpus, stamps=False, warm=False):
                    "--no-record", "--load-state", state, "--frames", last + 5, "--misses", folder / "misses.txt"]
         env = {k: v for k, v in os.environ.items() if not k.startswith("PS2_")}
         env.update(PS2_EE_LIVE="0", PS2_VU_LIVE=str(args.vu), PS2_VU_CXX=shutil.which("clang++"), PS2_NO_LOG_COPY="1",
+                   PS2_NO_SDL_PICTURE="1",  # without a screen SDL would draw every picture again on the processor
                    SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy")
         if warm:  # wait for every vector program instead of going on without it
             env["PS2_VU_LIVE_DRAIN"] = "1"

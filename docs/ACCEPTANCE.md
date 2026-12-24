@@ -13,10 +13,11 @@ Nothing here is accepted until STATUS.md links a capture, log or test for it.
 | Starting grid: cars, track, HUD | seen on Rev City |
 | Finished race and results screen | all six unlocked courses and the first two challenge stages, by the test driver; none by a person |
 | Same corner after light and hard braking | differs as expected; not compared with a console |
-| Memory card: save, exit, reload | settings, the first career result and two challenge ranks survive a restart |
+| Memory card: save, exit, reload | settings, a won career race and two challenge ranks survive a restart |
 | Pressure on Cross and Square, sent by a program | both read by the game; its own curve gives full throttle from a pressure below 80 |
 | Racing triggers: light, half, full, with buttons | proportional throttle and brake with a virtual controller; not by hand |
-| Steering wheel driver (`LGDEVW.IRX`), pressure from a real controller | open |
+| Steering wheel as a controller | steering proportional with a virtual wheel; no real wheel tried |
+| The game's own wheel driver (`LGDEVW.IRX`), pressure from a real controller | open |
 | Sound: music, engine, menu | present in the sound chip output; device playback open |
 | GPU renderer against the software reference | sampled in menus, preview and five courses; edge pixels differ, see STATUS.md |
 | Real-time speed (needs an exclusive measurement window) | open |

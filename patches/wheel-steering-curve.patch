@@ -1,0 +1,76 @@
+diff --git a/host/pad_test.cpp b/host/pad_test.cpp
+index 0872dfb..9c13840 100644
+--- a/host/pad_test.cpp
++++ b/host/pad_test.cpp
+@@ -219,6 +219,27 @@ int test_wheel() {
+     check(poll_state(0)[7] == 0, "inverted steering left");
+     move(w, 0, -32768);
+     check(poll_state(0)[7] == 255, "inverted steering right");
++    {
++        // PS2_PAD_WHEEL_CURVE: a game that ignores <dead> steps and raises the rest to <power> gets back the position of the wheel.
++        // PS2_PAD_WHEEL_CURVE_BAD=1: the window code has to refuse the value and pass the wheel on unchanged.
++        double dead = 0, power = 1;
++        const char *spec = SDL_getenv("PS2_PAD_WHEEL_CURVE");
++        if (spec && !SDL_getenv("PS2_PAD_WHEEL_CURVE_BAD")) std::sscanf(spec, "%lf,%lf", &dead, &power);
++        double worst = 0;
++        int last = 256, back = 0, centre = 0;
++        for (int raw = -32768; raw <= 32767; raw += 257) {  // the wheel is calibrated the wrong way round here: right is negative
++            move(w, 0, raw);
++            const int x = poll_state(0)[7];
++            if (x > last) ++back;
++            last = x;
++            const double turn = std::clamp((std::abs(raw) / 32767.5 - 0.03) / 0.97, 0.0, 1.0), stick = std::abs(x - 128) / (x > 128 ? 127.0 : 128.0);
++            const double game = std::pow(std::max(0.0, stick - dead / 127) / (1 - dead / 127), power);
++            worst = std::max(worst, std::abs(game - turn));
++            if (turn == 0 && x != 128) ++centre;
++        }
++        check(worst < 0.02, "steering in the game follows the wheel (dead %g, power %g), largest difference %.3f of full lock", dead, power, worst);
++        check(back == 0 && centre == 0, "steering never goes back and rests at the centre");
++    }
+     move(w, 0, 0);
+     move(p, 0, 0);
+     move(p, 1, 0);
+diff --git a/host/window.cpp b/host/window.cpp
+index 7373c26..cd5a7ff 100644
+--- a/host/window.cpp
++++ b/host/window.cpp
+@@ -837,6 +837,30 @@ std::uint8_t pedal_pressure(bool brake, std::uint8_t travel) {
+     return travel ? static_cast<std::uint8_t>(r.low + ((travel - 1) * (r.high - r.low) + 127) / 254) : std::uint8_t{0};
+ }
+ 
++// PS2_PAD_WHEEL_CURVE=<dead>,<power>: how this game turns the stick into steering. It ignores the first <dead> of 127 steps and raises
++// the rest to <power>. That suits a thumb stick, but a steering wheel would do almost nothing near the centre. The wheel layout sends the
++// stick through the inverse, so the game steers in proportion to the wheel. Controllers, keys and the mouse stay as they are. Without the
++// variable the wheel is the stick, as before.
++std::uint8_t wheel_steering(std::uint8_t x) {
++    struct Curve {
++        double dead = 0, power = 1;
++    };
++    static const Curve curve = [] {
++        Curve c;
++        const std::string spec = ps2::os::env("PS2_PAD_WHEEL_CURVE");
++        if (spec.empty()) return c;
++        char more = 0;
++        if (std::sscanf(spec.c_str(), "%lf,%lf%c", &c.dead, &c.power, &more) == 2 && c.dead >= 0 && c.dead <= 100 && c.power >= 1 && c.power <= 4)
++            return c;
++        std::fprintf(stderr, "[pad] PS2_PAD_WHEEL_CURVE=%s is not <dead 0 to 100>,<power 1 to 4>; ignored\n", spec.c_str());
++        return Curve{};
++    }();
++    if (x == 128 || (curve.dead == 0 && curve.power == 1)) return x;
++    const double span = x > 128 ? 127 : 128, dead = curve.dead / 127, turn = std::abs(x - 128) / span;
++    const double stick = dead + (1 - dead) * std::pow(turn, 1 / curve.power);
++    return static_cast<std::uint8_t>(128 + std::lround(std::copysign(stick * span, x - 128)));
++}
++
+ void poll_port(int port) {
+     // The racing layout presents the analog triggers as pressure-sensitive face buttons.
+     static const bool triggers = ps2::os::env("PS2_PAD_PROFILE") == "racing-triggers";
+@@ -915,7 +939,7 @@ void poll_port(int port) {
+         rumble(port);  // while the game waits its rumble is not sent again, so it stops after 200 ms
+     }
+     if (port == 0) wheel_force::poll(g_window, g_menu.is_open() || g_block_input[port], pressed, lx, r2, l2);
+-    if (port == 0 && wheel::enabled()) l2 = pedal_pressure(true, l2), r2 = pedal_pressure(false, r2);
++    if (port == 0 && wheel::enabled()) l2 = pedal_pressure(true, l2), r2 = pedal_pressure(false, r2), lx = wheel_steering(lx);
+     static std::uint64_t last[2] = {~0ull, ~0ull};
+     const std::uint64_t state = pressed | (static_cast<std::uint64_t>(rx) << 16) | (static_cast<std::uint64_t>(ry) << 24) | (static_cast<std::uint64_t>(lx) << 32) |
+                                 (static_cast<std::uint64_t>(ly) << 40) | (static_cast<std::uint64_t>(l2) << 48) | (static_cast<std::uint64_t>(r2) << 56);

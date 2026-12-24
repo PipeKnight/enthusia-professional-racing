@@ -276,7 +276,7 @@ Constant 27 and 40 mph did not pass, and the game said so. Stage 3 needs steerin
 ## 2026-12-24 · Choice between SSE2 and AVX2
 
 `tools/build.py --cpu avx2` compiles the runner with `-mavx2 -ffp-contract=off` into `local/build-avx2`; the vector programs
-follow the runner. SSE2 stays the default and its build is unchanged. Both compile the same generated code from one
+follow the runner. The SSE2 build is unchanged. Both compile the same generated code from one
 translator. The only fused multiply-add instructions in either runner are the same 8 in the maths library of the bundled
 graphics component. With the AVX2 runner the Tsukuba lap from power-on gives all 96 reference captures and no dispatch
 miss. `probe.py`, `check_laps.py` and `measure_race.py` take `--build`. The speed is in the next section.
@@ -305,8 +305,11 @@ the machine was not idle. Runners: SSE2 `c2bb2e4e`, AVX2 `82e5f9a3`. Millisecond
 - More than two cores do not help.
 - These are two scenes of 400 frames on one computer. Other courses, whole races and slower processors are not measured.
 
-SSE2 stays the default until the automatic choice by processor in the project for The Fast and the Furious is proven; it is
-to be taken over then.
+All figures above include a cost that players do not have: without a screen, SDL drew every picture a second time on the
+processor. `tools/measure_race.py` now switches that off (`PS2_NO_SDL_PICTURE=1`), so later figures cannot be compared with these.
+
+`tools/build.py` now takes the best instructions of the computer it runs on (`--cpu auto`), as in our project for The Fast and
+the Furious. The game is built on the computer that plays it. `--cpu sse2`, `sse4.1` and `avx2` choose by hand.
 
 ## 2026-12-24 · Both challenge stages from power-on with pad input alone
 
@@ -353,3 +356,39 @@ and passed it on the outside (`--aside`); all four settings tried won. The drive
 
 Seen: Rest, retiring, unlocking a car, a level-up of driver and car. Not seen: Change Car, the prize car in a race, RIV events,
 other seasons. No person has played the career.
+
+## 2026-12-24 · Fixes from our other projects, first batch
+
+Our recompilations share one runtime, so a fix found in one game belongs in all of them. Taken over here: `load-pads`,
+`held-textures`, `live-sse41`, `vu-kick-store`, `texel-rounding`, `vif-in-place`, `state-version-message`,
+`quick-load-version-notice` and `no-sdl-picture`. The five driven laps were replayed from power-on with the AVX2 build, Tsukuba
+also with SSE2, on the software renderer:
+
+- Every lap ends at the same processor cycle as before.
+- The pictures of all five changed slightly: 64 captures in total, at most about 196 pixels in one, mostly by one level, single
+  pixels by up to 106. A build without `texel-rounding` and `vif-in-place` gave the old captures of Marco Strada, Mirage
+  Crossing and Tsukuba exactly, so the change comes from `texel-rounding`, which rounds texture positions as the console does.
+- The captures of the new build are now the references in `tests/`; both builds match them.
+- On the graphics card two race scenes gave identical captures with and without `texel-rounding`. In the menus up to the Rev
+  City start, 111 captures are identical or differ by one level in at most 36 pixels.
+
+`tests/rev-city-vulkan.sha256` still belongs to the older build.
+
+## 2026-12-24 · Steering with a wheel
+
+The game ignores the first 34 of 127 steps of the left stick and squares the rest. That suits a thumb. On a wheel, half a turn
+gave about a tenth of the steering. The new setting `PS2_PAD_WHEEL_CURVE=34,2` (`patches/wheel-steering-curve.patch`) undoes this for
+the wheel layout only. It is off unless a game sets it, and controllers stay as on the PS2.
+
+`tools/check_wheel.py` turned a virtual wheel during a race and read the steering that the game made of it:
+
+| Wheel, % of full lock | Game without the curve, % | Game with the curve, % |
+| --- | --- | --- |
+| 5 | 0 | 5 |
+| 10 | 0 | 10 to 11 |
+| 25 | 0 | 26 |
+| 50 | 10 to 11 | 50 |
+| 75 | 43 | 73 to 74 |
+| 100 | 98 to 99 | 99 |
+
+Turning left gives the same values within one point. Nobody has tried it with a real wheel.
