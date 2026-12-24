@@ -392,3 +392,13 @@ the wheel layout only. It is off unless a game sets it, and controllers stay as 
 | 100 | 98 to 99 | 99 |
 
 Turning left gives the same values within one point. Nobody has tried it with a real wheel.
+
+## 2026-12-24 · Packages, setup and launcher profile
+
+Taken over from our Racing Battle and Bomberman Kart ports: the packages for Windows, Linux and macOS with their workflow, the setup that
+players run, the RecompLauncher profile and the icon. `tools/disc.py` and `tools/build.py` are now the shared ones, too. They also read `.bin`
+images with raw sectors and no longer fetch the entry-point scanner; its 16 addresses are in `tools/entries.txt` (`tools/entries.py`
+makes the list). Commands in older sections use the former tools.
+
+The setup plays `tests/prepare.route`, the start of a race in Rev City, without a window, a memory card or a graphics card, so that the vector
+programs are compiled before the player needs them. The tests without game data pass. A setup from a real disc is still being tested.

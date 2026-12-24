@@ -1,28 +1,69 @@
-# Enthusia Professional Racing — native port (in development)
+# Enthusia Professional Racing Recomp
 
-A static recompilation of Konami's 2005 PlayStation 2 racing game (US `SLUS-20967`).
-There is no release, and nobody has played it yet; a test program has finished races on all six courses that are open at the start. [docs/STATUS.md](docs/STATUS.md) lists what has been
-observed so far, and [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md) lists what is still open.
+An independent port of Enthusia Professional Racing (Konami, 2005) for PlayStation 2. It compiles the game on your computer from your
+own disc and runs it in a window. It works with the US disc `SLUS-20967` (version 1.01) only.
 
-The game program is translated on your own computer, from your own disc. This repository
-contains no game code, assets, saves or captures; all of those stay in the ignored `local/`.
+**There is no download yet, and nobody has played the port by hand.** The table says what was tested and how.
 
-## Building (Linux, developers)
+No game data is included. You need an image of your own disc: `.iso`, or `.bin` with raw sectors.
 
-Needs Clang, CMake, Ninja, SDL2 development files, Git, curl and Python 3.
+## What works, and what nobody has tested
 
-    python3 tools/disc.py DISC.iso            # identify a disc
-    python3 tools/build.py DISC.iso           # translate and compile into local/
-    python3 tools/probe.py DISC.iso boot      # run 600 frames and hash the captures
+Everything was tested with programs that press the buttons, on Linux and without a screen.
+
+| | |
+| --- | --- |
+| Seen working | One lap on each of the six courses that are open at first, a career race won and saved, the first two stages of Driving Revolution |
+| Not tested by hand | Screen, sound from speakers, real controllers and wheels |
+| Not tested with a disc | A real Windows PC and a Mac |
+| Not seen | The courses that are locked at first, later parts of the career, Driving Revolution from stage 3 on |
+
+[Status](docs/STATUS.md) names the evidence, [acceptance](docs/ACCEPTANCE.md) what is open, and [launcher features](docs/LAUNCHER.md) what
+the RecompLauncher profile covers.
+
+## Download and play
+
+These files will be on the Releases page from version 0.1.0 on.
+
+| System | File | Needed first |
+| --- | --- | --- |
+| Windows x64 | `Enthusia-Windows-x64.exe`, or `Enthusia-Easy-Setup-Windows-x64.zip` for RecompLauncher | nothing; the first start downloads the build tools |
+| Linux x64 | `Enthusia-Linux-x64.AppImage` or `.tar.gz` | Python 3.10+, Clang, CMake, Ninja, curl, SDL2 development files |
+| macOS 15 or later, Apple Silicon | `Enthusia-macOS-arm64.dmg`, or the `.zip` for RecompLauncher | the same, for example `brew install cmake ninja sdl2` and Xcode's command line tools |
+
+Start it and choose your disc image. The first start builds the game, later starts go straight to it. Memory card, keys, quick saves and
+logs are kept in the data folder: `%LOCALAPPDATA%\EnthusiaRecomp`, `~/.local/share/EnthusiaRecomp` or
+`~/Library/Application Support/EnthusiaRecomp`.
+
+- **F1**, or Select and Start together, opens the menu: quick saves, picture, resolution, keys, quit.
+- `--controls racing-triggers` puts accelerator and brake on the triggers and leaves the buttons free.
+- `--controls wheel` is for a steering wheel.
+- `--help` lists every option.
+
+## Developing
+
+```sh
+python3 tools/disc.py IMAGE local/game                             # identify the disc, extract its boot program
+python3 tools/build.py --entries tools/entries.txt                 # translate and build the runner in local/build
+python3 tools/build.py --reuse --cpu avx2                          # another runner, in local/build-avx2
+python3 tools/probe.py IMAGE boot                                  # run 600 frames without a window and hash the captures
+python3 -m unittest discover -s tests
+python3 tools/package.py                                           # packages for this system, in local/packages
+```
+
+For the Windows package see [docs/WINDOWS-PACKAGE.md](docs/WINDOWS-PACKAGE.md). Images, the boot program, generated code, saves and
+captures stay under `local/`, outside Git.
 
 ## Credits
 
 The runtime and translator are [ps2-native-recomp](https://github.com/exoteric33/ps2-native-recomp)
-(MIT) at a pinned revision, with the changes in [patches/](patches/order.txt). The entry-point scanner
-is fetched from [gt4-staticrecomp](https://github.com/AlexWooz/gt4-staticrecomp).
+(MIT) at a pinned revision, with the changes in [patches/](patches/order.txt). The list of entry points
+in `tools/entries.txt` was made with the scanner of [gt4-staticrecomp](https://github.com/AlexWooz/gt4-staticrecomp).
 
 [phill6787's EnthusiaRecomp](https://github.com/phill6787/EnthusiaRecomp) documented the disc archive
 layout, the wheel driver at boot and the course-loading stall. Its repository, and
 the related [EnthusiaRecomp by Lilicris12](https://github.com/Lilicris12/EnthusiaRecomp), had no licence file on
 24 December 2026 (commits `94be569` and `23142f7`). No code from either is included here so far. The function list of
 the first was compared with this translation and gave no entry point that the game refers to and this translation lacks.
+
+The icon is the game's official cover art. It belongs to its owner, Konami, and is [not covered by the MIT licence](packaging/ICON.md).

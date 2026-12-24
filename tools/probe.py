@@ -8,7 +8,7 @@ import shutil
 import subprocess
 import sys
 
-from translate import program_in, video_mode
+from disc import program_in, video_mode
 
 ROOT = Path(__file__).resolve().parents[1]
 

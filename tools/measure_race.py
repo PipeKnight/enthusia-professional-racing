@@ -18,7 +18,7 @@ import subprocess
 import tempfile
 import time
 
-from translate import program_in, video_mode
+from disc import program_in, video_mode
 
 ROOT = Path(__file__).resolve().parents[1]
 # checkpoint, first frame timed, presses before the recorded input, recorded input

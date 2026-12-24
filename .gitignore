@@ -30,3 +30,7 @@ SLPM_*
 unit_*.cpp
 units.hpp
 table.cpp
+*.[mM][dD][sSfF]
+*.lib
+*.obj
+*.ps2.lock

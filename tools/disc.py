@@ -1,4 +1,7 @@
-"""Identify an Enthusia Professional Racing disc by its contents and extract its boot program."""
+"""Identify a Enthusia Professional Racing disc image and prepare a 2048-byte-sector copy and its boot program.
+
+CD images can hold raw 2352-byte sectors. The runtime reads plain 2048-byte sectors, so a raw
+image is converted once; a plain image is used where it is."""
 import argparse
 import hashlib
 import json
@@ -6,118 +9,135 @@ from pathlib import Path
 import re
 import struct
 
+# Serial of each known edition -> video option for the runner.
+EDITIONS = {"SLUS-20967": "--ntsc"}
+PROGRAM = "e3496cc796be89e70b891a0e41a2351f4f59b77af273df35c4548a0cbd204815"  # its boot program, version 1.01
+# (stride, user data offset) in the order they are tried.
+LAYOUTS = ((2048, 0), (2352, 24), (2352, 16), (2336, 8), (2448, 24))
 
-class Iso:
+
+
+def program_in(game):
+    """The boot program that an earlier run of this script wrote to GAME."""
+    return json.loads((game / "disc.json").read_text())["program"]
+
+
+def video_mode(program):
+    return EDITIONS[program.replace("_", "-").replace(".", "")]
+
+
+class Disc:
     def __init__(self, path):
-        self.stream = open(path, "rb")
-        self.stream.seek(0, 2)
-        self.length = self.stream.tell()
-        volume = self.at(16 * 2048, 2048)
-        if volume[1:6] != b"CD001":
-            raise ValueError("Not an ISO 9660 image with 2048-byte sectors")
-        self.label = volume[40:72].decode("ascii", "replace").strip()
-        self.created = volume[813:829].decode("ascii", "replace")
-        self.volume_bytes = struct.unpack_from("<I", volume, 80)[0] * 2048
+        self.file = Path(path).open("rb")
+        self.size = Path(path).stat().st_size
+        for self.stride, self.offset in LAYOUTS:
+            if self.sector(16)[:6] == b"\x01CD001":
+                break
+        else:
+            self.file.close()
+            raise ValueError("No ISO 9660 volume in any known sector layout")
+        self.volume = self.sector(16)
+        self.blocks = struct.unpack_from("<I", self.volume, 80)[0]
+        lba, size = struct.unpack_from("<I4xI", self.volume, 156 + 2)
         self.files = {}
-        self.walk("/", *struct.unpack_from("<I4xI", volume, 158), depth=0)
+        self.walk(lba, size, "", 0)
 
-    def at(self, offset, size):
-        self.stream.seek(offset)
-        data = self.stream.read(size)
-        if len(data) != size:
-            raise ValueError(f"Truncated image: {size} bytes at {offset:#x}")
-        return data
+    def sector(self, lba):
+        self.file.seek(lba * self.stride + self.offset)
+        return self.file.read(2048)
 
-    def walk(self, prefix, sector, size, depth):
-        if depth > 8 or size > 4 << 20:
-            raise ValueError("Unreasonable directory")
-        data = self.at(sector * 2048, size)
-        at = 0
-        while at < size:
-            length = data[at]
-            if not length:
-                at = (at // 2048 + 1) * 2048
-                continue
-            entry = data[at:at + length]
-            at += length
-            name = entry[33:33 + entry[32]]
-            if name in (b"\0", b"\1"):
-                continue
-            extent, bytes_ = struct.unpack_from("<I4xI", entry, 2)
-            path = prefix + name.decode("ascii", "replace")
-            if entry[25] & 2:
-                self.walk(path + "/", extent, bytes_, depth + 1)
-            else:
-                self.files[path.upper()] = (extent, bytes_)
+    def read(self, lba, size):
+        data = b"".join(self.sector(lba + i) for i in range((size + 2047) // 2048))
+        if len(data) < size:
+            raise ValueError(f"Image truncated at sector {lba}")
+        return data[:size]
 
-    def read(self, path, limit=16 << 20):
-        extent, size = self.files[path.upper()]
-        if size > limit:
-            raise ValueError(f"{path} is too large")
-        return self.at(extent * 2048, size)
+    def walk(self, lba, size, prefix, depth):
+        if depth > 8:
+            raise ValueError("Directory loop")
+        data = self.read(lba, size)
+        for base in range(0, size, 2048):
+            pos = base
+            while pos < min(base + 2048, size) and data[pos]:
+                length = data[pos]
+                start, extent = struct.unpack_from("<I4xI", data, pos + 2)
+                flags, n = data[pos + 25], data[pos + 32]
+                name = data[pos + 33:pos + 33 + n]
+                if name not in (b"\0", b"\1"):
+                    text = prefix + name.decode("ascii", "replace").split(";")[0].upper()
+                    if flags & 2:
+                        self.walk(start, extent, text + "/", depth + 1)
+                    else:
+                        self.files[text] = (start, extent)
+                pos += length
+
+    def file_data(self, name):
+        return self.read(*self.files[name])
 
 
-def check_program(data):
-    if len(data) < 52 or data[:7] != b"\x7fELF\1\1\1" or data[16:20] != b"\2\0\10\0":
-        raise ValueError("The boot program is not a 32-bit MIPS executable")
-    entry, start = struct.unpack_from("<II", data, 24)
-    count = struct.unpack_from("<H", data, 44)[0]
-    segments = []
-    for i in range(count):
-        kind, offset, base, _, size, memory, flags = struct.unpack_from("<7I", data, start + 32 * i)
-        if kind == 1:
-            if offset + size > len(data) or size > memory or base + memory > 32 << 20:
-                raise ValueError("Invalid EE load segment")
-            segments.append((base, size, memory, flags))
-    if not any(base <= entry < base + size for base, size, _, _ in segments):
-        raise ValueError("EE entry is outside the loaded program")
-    return entry, segments
-
-
-def inspect(iso):
-    config = dict(re.findall(r"^\s*(\w+)\s*=\s*(\S+)", iso.read("/SYSTEM.CNF;1", 4096).decode("ascii", "replace"), re.M))
-    boot = re.fullmatch(r"cdrom0:\\+([A-Za-z0-9_.\\]+;1)", config.get("BOOT2", ""))
+def identify(disc):
+    if "SYSTEM.CNF" not in disc.files:
+        raise ValueError("No SYSTEM.CNF: not a PlayStation 2 game disc")
+    cnf = disc.file_data("SYSTEM.CNF").decode("ascii", "replace")
+    boot = re.search(r"^\s*BOOT2\s*=\s*cdrom0:\\?([^;\s]+)", cnf, re.M | re.I)
     if not boot:
-        raise ValueError("Unsupported boot path: " + str(config.get("BOOT2")))
-    path = "/" + boot[1].replace("\\", "/")
-    program = iso.read(path)
-    entry, segments = check_program(program)
-    return {
-        "program": path.rsplit("/", 1)[1].split(";")[0], "version": config.get("VER"), "video": config.get("VMODE"),
-        "label": iso.label, "created": iso.created, "image_bytes": iso.length, "volume_bytes": iso.volume_bytes,
-        "elf_bytes": len(program), "elf_sha256": hashlib.sha256(program).hexdigest(), "entry": hex(entry),
-        "segments": [[hex(a), hex(b), hex(c), d] for a, b, c, d in segments], "files": len(iso.files),
-    }, program
+        raise ValueError("SYSTEM.CNF has no BOOT2 program")
+    program = boot[1].replace("\\", "/").upper()
+    serial = re.fullmatch(r"([A-Z]{4})_(\d{3})\.(\d{2})", program)
+    serial = "-".join((serial[1], serial[2] + serial[3])) if serial else None
+    if serial not in EDITIONS:
+        raise ValueError(f"Expected Enthusia Professional Racing {', '.join(EDITIONS)}; found {serial or program}")
+    elf = disc.file_data(program)
+    if elf[:4] != b"\x7fELF":
+        raise ValueError(f"{program} is not an ELF program")
+    fields = {k.upper(): v for k, v in re.findall(r"^\s*(\w+)\s*=\s*(\S+)", cnf, re.M)}
+    return serial, program, elf, fields
+
+
+def known(elf):
+    """The list of code addresses belongs to one version of the program."""
+    if hashlib.sha256(elf).hexdigest() != PROGRAM:
+        raise ValueError("This is another version of the game, or its program was changed. Only the original US version 1.01 is supported")
+
+
+def prepare(disc, game, path, image=None):
+    """Write the boot program and the disc's description; convert raw sectors to IMAGE. Returns the image the runner reads."""
+    serial, program, elf, fields = identify(disc)
+    game.mkdir(parents=True, exist_ok=True)
+    (game / program).write_bytes(elf)
+    if disc.stride == 2048:
+        image = path.resolve()
+    else:
+        image = image or game / "disc.iso"
+        part = image.with_suffix(".part")
+        with part.open("wb") as out:
+            for lba in range(disc.blocks):
+                data = disc.sector(lba)
+                if len(data) != 2048:
+                    raise ValueError(f"Image truncated at sector {lba} of {disc.blocks}")
+                out.write(data)
+        part.replace(image)
+    info = {"serial": serial, "program": program, "video": EDITIONS[serial],
+            "system_cnf": fields, "elf_sha256": hashlib.sha256(elf).hexdigest(), "elf_size": len(elf),
+            "sector_layout": [disc.stride, disc.offset], "volume_sectors": disc.blocks,
+            "image_sectors": disc.size / disc.stride, "files": len(disc.files), "image": str(image)}
+    (game / "disc.json").write_text(json.dumps(info, indent=2) + "\n")
+    (game / "files.txt").write_text("".join(
+        f"{lba:8} {size:10} {name}\n" for name, (lba, size) in sorted(disc.files.items(), key=lambda f: f[1])))
+    return info
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("image", type=Path)
-    parser.add_argument("output", type=Path, nargs="?", help="write the boot program and dependency list here")
-    parser.add_argument("--list", action="store_true", help="hash every file on the disc")
-    args = parser.parse_args()
-    iso = Iso(args.image)
-    info, program = inspect(iso)
-    print(json.dumps(info, indent=1))
-    if args.list:
-        for path, (sector, size) in sorted(iso.files.items()):
-            digest = hashlib.sha256()
-            for at in range(0, size, 1 << 24):
-                digest.update(iso.at(sector * 2048 + at, min(size - at, 1 << 24)))
-            print(f"{digest.hexdigest()}  {sector:8} {size:11} {path}")
-    # The US disc keeps its two archives in ENTHUSIA, the European one in VOL.
-    if iso.label != "ENTHUSIA" or not any(
-            {f"/{folder}/D000.BIN;1", f"/{folder}/D001.BIN;1"} <= iso.files.keys() for folder in ("ENTHUSIA", "VOL")):
-        raise SystemExit("Not Enthusia Professional Racing: its data archives are missing")
-    if iso.length < iso.volume_bytes:
-        print(f"Warning: image is {iso.volume_bytes - iso.length} bytes shorter than its volume")
-    if args.output:
-        args.output.mkdir(parents=True, exist_ok=True)
-        target = args.output / info["program"]
-        if target.exists() and target.read_bytes() != program:
-            raise SystemExit("A different program is already there; use a new directory")
-        target.write_bytes(program)
-        (args.output / "disc.json").write_text(json.dumps(info, indent=1) + "\n")
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("image", type=Path)
+    p.add_argument("game", type=Path, nargs="?", help="output directory; only identify when omitted")
+    args = p.parse_args()
+    try:
+        disc = Disc(args.image)
+        info = prepare(disc, args.game, args.image) if args.game else dict(zip(("serial", "program"), identify(disc)))
+    except ValueError as error:
+        raise SystemExit(f"Enthusia Professional Racing: {error}")
+    print(json.dumps(info, indent=2))
 
 
 if __name__ == "__main__":
