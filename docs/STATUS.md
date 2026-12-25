@@ -635,8 +635,7 @@ have lost 250 ms, or several within about a second 500 ms. One short pause of th
 
 - The package check now builds and runs the patch's own test of this rule (`ps2uploadtest`).
 - 158 pictures of five courses at 1x and at 2x are the same as with the form before. That runner also had other new drawing patches, which are not in this version yet.
-- The real fault has not shown up in this game. In my [Battle Gear 3](https://github.com/PipeKnight/battle-gear-3) port, 15 of 50 starts were slow with the new form, and all
-  15 changed over. Whether the speed after a change is as good as in a healthy start is still open.
+- The real fault had not shown up in this game then. It has since; see the entry of 26 December below.
 
 ## 2026-12-25 · Triangle strips in blocks: tested and left out
 
@@ -657,3 +656,23 @@ patch) fails with the old order and passes with the new one, at 1x to 4x. Not lo
 
 **Why it stays out.** The drawing thread is not the busiest one in this game, so nobody would notice the gain, and a large patch can bring new faults. It is worth another look only
 if the drawing thread becomes the limit, for example after the emulation thread gets faster.
+
+## 2026-12-26 · Slow uploads: textures too, and the real fault in this game
+
+`host-uploads.patch` now has the extended form from my [Battle Gear 3](https://github.com/PipeKnight/battle-gear-3) port (commit 3b73629). The textures are sent by another
+thread, which kept the slow way after a change, so a race could stay slow. Now both threads watch their uploads, and both change over together.
+
+Rev City race, frames 7,500 to 8,500, every 20th picture, on an RTX 4000 SFF Ada and a busy computer. All 51 pictures are the same in every run:
+
+| Run | Changed over |
+| --- | --- |
+| 1x, form of 0.1.1 | **by itself**: one upload of 1.9 MB took 1,617 ms |
+| 1x, new form | **by itself**: 19 texture uploads in a row lost 251 ms, 0.01 MB in 8 ms at the end |
+| 2x, form of 0.1.1 | **by itself**: one upload of 3.4 MB took 1,307 ms |
+| 2x, new form | no |
+| 2x, new form, textures slowed on purpose from the first on | after 43 texture uploads |
+| 2x, new form, other uploads slowed on purpose from the first on | after 2 uploads |
+| 2x, new form, ordinary memory from the start | not needed |
+
+After a change no texture took the slow way any more. The three in bold used no test setting: this is the first time I have seen the real fault in this game. Not measured: how
+fast a race runs after a real change. I therefore do not promise full speed there.
