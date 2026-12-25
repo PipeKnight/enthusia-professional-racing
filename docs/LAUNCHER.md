@@ -9,5 +9,5 @@ commands with a package and a real disc image, without the launcher and without 
 | Settings in the launcher | `settings` | The game started with every choice: display mode, internal resolution, controller layout. That a choice looks right on a screen is untested. |
 | Save backups | `saves` | The game puts its memory card and `keys.ini` exactly where the profile says. A restored backup is untested; the card itself keeps the career after a restart. |
 | Setup step | `prepare` | It builds the game from the disc without a window, prints rising progress and ends with code 0. A second start uses the finished build. |
-| Checks the player's copy | `inputs.check` | The profile names the serial `SLUS-20967`. The setup refuses a wrong file with a `wrong-input game` line, and a changed boot program with a reason. |
+| Checks the player's copy | `inputs.check` | The profile names the serials `SLUS-20967` and `SLES-53125`. The setup refuses a wrong file with a `wrong-input game` line, and a changed boot program with a reason. |
 | Mods | - | Not claimed. The game has no mod support. |

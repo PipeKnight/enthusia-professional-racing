@@ -28,6 +28,8 @@ class Launcher {
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
     static extern uint GetShortPathName(string path, StringBuilder result, uint size);
 
+    static string serial = "";  // of the disc that WrongDisc accepted
+
     // A quick look before anything is downloaded; tools/disc.py does the full check. Returns null for the right disc.
     static string WrongDisc(string path) {
         int[,] layouts = {{2048, 0}, {2352, 24}, {2352, 16}, {2336, 8}, {2448, 24}};
@@ -42,9 +44,14 @@ class Launcher {
                 };
                 string volume = read(16);
                 if (volume.Length < 6 || volume.Substring(1, 5) != "CD001") continue;
-                for (int lba = 17; lba < 1024; ++lba)
-                    if (Regex.IsMatch(read(lba), @"BOOT2\s*=\s*cdrom0:\\?SLUS_209\.67", RegexOptions.IgnoreCase)) return null;
-                return "This is another disc. Expected Enthusia Professional Racing, USA, SLUS-20967.";
+                for (int lba = 17; lba < 1024; ++lba) {
+                    var boot = Regex.Match(read(lba), @"BOOT2\s*=\s*cdrom0:\\?(SLUS_209\.67|SLES_531\.25)", RegexOptions.IgnoreCase);
+                    if (boot.Success) {
+                        serial = boot.Groups[1].Value.ToUpperInvariant().Replace("_", "-").Replace(".", "");
+                        return null;
+                    }
+                }
+                return "This is another disc. Expected Enthusia Professional Racing, USA SLUS-20967 or Europe SLES-53125.";
             }
         }
         return "This file is not a PlayStation 2 disc image (.iso, or .bin with raw sectors).";
@@ -119,7 +126,7 @@ class Launcher {
         }
         if (args.Contains("--help") || args.Contains("-h")) {
             Console.WriteLine(Title + " --disc IMAGE [--inspect-disc | --prepare | --direct]");
-            Console.WriteLine("  IMAGE is your own Enthusia Professional Racing disc (USA, SLUS-20967): .iso, or .bin with raw sectors");
+            Console.WriteLine("  IMAGE is your own Enthusia Professional Racing disc (USA SLUS-20967 or Europe SLES-53125): .iso, or .bin with raw sectors");
             Console.WriteLine("  [--data-dir DIR] [--setup-dir DIR] [--jobs N] [--cpu auto|avx2|sse4.1|sse2] [--frames N] [--no-card]");
             Console.WriteLine("  [--controls classic|racing-triggers|wheel]");
             Console.WriteLine("  [--fullscreen] [--size WIDTHxHEIGHT] [--scale auto|1|2|3|4|low-spec] [--vsync on|off]");
@@ -137,7 +144,7 @@ class Launcher {
                 string image = File.Exists(remembered) ? File.ReadAllText(remembered).Trim() : "";
                 if (!File.Exists(image)) {
                     using (var dialog = new OpenFileDialog()) {
-                        dialog.Title = "Select your Enthusia Professional Racing disc image (USA, SLUS-20967)";
+                        dialog.Title = "Select your Enthusia Professional Racing disc image (USA SLUS-20967 or Europe SLES-53125)";
                         dialog.Filter = "PS2 disc image|*.iso;*.bin";
                         if (dialog.ShowDialog() != DialogResult.OK) return 0;
                         image = dialog.FileName;
@@ -153,7 +160,7 @@ class Launcher {
                 throw new InvalidDataException(wrong);
             }
             if (args.Contains("--inspect-disc")) {
-                Console.WriteLine("SLUS-20967");
+                Console.WriteLine(serial);
                 return 0;
             }
             if (interactive) {

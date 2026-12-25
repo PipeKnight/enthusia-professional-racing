@@ -1,0 +1,65 @@
+# European edition, card without a save: New Game in Enthusia Life, retire from the first race, which saves the calendar. FRAME:BUTTON:DURATION from power-on
+600:cross:6    # English
+1100:cross:6
+1300:cross:6
+1500:cross:6
+1700:start:6
+2020:up:5
+2060:cross:6
+2400:cross:6
+2650:cross:6
+2900:cross:6
+3150:cross:6
+3420:cross:6
+3490:cross:6
+3560:cross:6
+3630:cross:6
+# Cosmo Sport instead of the Nissan March
+3820:left:5
+3950:cross:6
+4020:cross:6
+4090:cross:6
+4160:cross:6
+4230:cross:6
+4300:cross:6
+4370:cross:6
+4440:cross:6
+4510:cross:6
+4580:cross:6
+4650:cross:6
+4720:cross:6
+4790:cross:6
+4860:cross:6
+4930:cross:6
+5000:cross:6
+5070:cross:6
+5220:cross:6
+5300:cross:6
+5380:cross:6
+5460:cross:6
+5540:cross:6
+5800:cross:6
+5900:cross:6
+# week 1: Autumn Hill, then retire from the start menu, which costs no Enthu points
+6150:right:5
+6350:right:5
+6500:cross:6
+6580:cross:6
+6660:cross:6
+6740:cross:6
+6820:cross:6
+6900:cross:6
+6980:cross:6
+7060:cross:6
+7400:cross:6
+7500:cross:6
+8300:down:5
+8400:cross:6
+8700:cross:6
+9000:cross:6
+9300:cross:6
+# save from the start menu
+9600:start:6
+10020:cross:6
+10270:left:5
+10320:cross:6

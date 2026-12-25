@@ -2,7 +2,8 @@
 
 Runs beside the game through the PS2_DRIVE hook (patches/test-driver.patch); tools/probe.py --pilot starts it.
 It reads only car positions and answers with ordinary pad input, which it also writes to inputs.txt so that the
-same race can be replayed without this program. Addresses belong to the US program, SLUS_209.67.
+same race can be replayed without this program. The addresses belong to the US program, SLUS_209.67; the
+European one, SLES_531.25, needs --cars=0x381DA4 --stride=0x1E20 --hertz=50.
 """
 import argparse
 import json
@@ -75,7 +76,7 @@ class Pilot:
         if s["last"] is None:
             s["last"] = me
             return CROSS, 128, 0.0, 0.0
-        vx, vz = (me[0] - s["last"][0]) * 60, (me[1] - s["last"][1]) * 60
+        vx, vz = (me[0] - s["last"][0]) * a.hertz, (me[1] - s["last"][1]) * a.hertz
         s["last"] = me
         v = math.hypot(vx, vz)
         count = len(s["path"])
@@ -112,19 +113,19 @@ class Pilot:
                     dx, dz = new[0] - me[0], new[1] - me[1]
                     ahead, aside = dx * math.cos(yaw) + dz * math.sin(yaw), dz * math.cos(yaw) - dx * math.sin(yaw)
                     if 0 < ahead < 40 and abs(aside) < 2.2:
-                        limit = min(limit, math.sqrt((60 * math.dist(old, new)) ** 2 + 2 * a.brake * max(0, ahead - a.traffic)))
+                        limit = min(limit, math.sqrt((a.hertz * math.dist(old, new)) ** 2 + 2 * a.brake * max(0, ahead - a.traffic)))
             s["others"] = cars[1:]
         if s["back"]:  # against a wall: back out with opposite lock
             s["back"] -= 1
             return a.reverse, 128 - int(110 * math.copysign(1, error)), v, offset
         s["slow"] = s["slow"] + 1 if v < 2 and s["travel"] > 20 else 0
-        s["travel"] += v / 60
+        s["travel"] += v / a.hertz
         if s["slow"] > 150:
             s["slow"], s["back"] = 0, 100
         if a.dead:  # aim for the turning rate that leads to the target point, through the measured response of the stick
             rate = 2 * v * math.sin(error) / max(6.0, math.dist((tx, tz), me))
             most = a.grip / max(v, 5.0)
-            rate = max(-most, min(most, rate + a.damp * (rate - 60 * turn)))
+            rate = max(-most, min(most, rate + a.damp * (rate - a.hertz * turn)))
             steer = math.copysign(min(1.0, a.dead + abs(rate) / a.rate), rate)
             if a.share:  # the throttle gets the grip that the corner leaves; pressure 16 is none and 76 is full
                 self.gas = 16 + round(60 * max(a.share, math.sqrt(max(0.0, 1 - (v * rate / a.grip) ** 2))))
@@ -138,6 +139,9 @@ class Pilot:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path)
+    parser.add_argument("--cars", type=lambda n: int(n, 0), default=CARS, help="address of the pointer to the first car")
+    parser.add_argument("--stride", type=lambda n: int(n, 0), default=STRIDE, help="size of a car record")
+    parser.add_argument("--hertz", type=int, default=60, help="pictures per second of the edition")
     parser.add_argument("--leader", type=int, default=3)
     parser.add_argument("--path", type=Path, help="follow this stored lap (JSON list of x, z points) instead of an opponent")
     parser.add_argument("--grip", type=float, default=7.0, help="cornering, m/s2")
@@ -166,11 +170,11 @@ def main():
     with open(args.folder / "inputs.txt", "w") as inputs, open(args.folder / "pilot.txt", "w") as log, open(args.folder / "cars.txt", "w") as everyone:
         while len(header := replies.read(8)) == 8:
             frame = struct.unpack("<Q", header)[0]
-            commands.write(b"R" + struct.pack("<II", CARS, 4))
+            commands.write(b"R" + struct.pack("<II", args.cars, 4))
             base = struct.unpack("<I", replies.read(4))[0] + PLACE
             cars = []
             for car in range(COUNT):
-                commands.write(b"R" + struct.pack("<II", base + car * STRIDE, 12))
+                commands.write(b"R" + struct.pack("<II", base + car * args.stride, 12))
                 x, _, z = struct.unpack("<3f", replies.read(12))
                 cars.append((x, z))
             buttons, stick, v, offset = pilot.step(cars)

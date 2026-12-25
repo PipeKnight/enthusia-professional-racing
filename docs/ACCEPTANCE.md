@@ -5,7 +5,7 @@ Nothing here is accepted until STATUS.md links a capture, log or test for it.
 | Check | State |
 | --- | --- |
 | Disc identified by contents; second image compared with it | US and European editions identified; no second US copy |
-| EE program translated; coverage and rejected seeds recorded | done (US) |
+| EE program translated; coverage and rejected seeds recorded | done (US and Europe) |
 | Boot, Konami logos and opening movie | logos and first movie scene seen; whole movie open |
 | Title screen and main menu | seen |
 | Car preview (other port: flat blocks, no car) | seen; matches the software renderer within 2 levels |
@@ -22,4 +22,5 @@ Nothing here is accepted until STATUS.md links a capture, log or test for it.
 | GPU renderer against the software reference | sampled in menus, preview and five courses; edge pixels differ, see STATUS.md |
 | Real-time speed (needs an exclusive measurement window) | open |
 | Windows, Linux and macOS packages | 0.1.0 released. Linux AppImage: setup from the disc and a start with every launcher setting; the files of the Windows program: setup and start under Wine. A real Windows PC and macOS with a disc open |
+| European edition | menus in English, a lap in Rev City to the results, a career saved and loaded after a restart, setup from the disc; other languages and courses open |
 | RecompLauncher | the profile's own commands work with the AppImage; not tried in the launcher |

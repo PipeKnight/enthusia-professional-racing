@@ -5,9 +5,9 @@
   "repo": "PipeKnight/enthusia-professional-racing",
   "inputs": [{
     "id": "game",
-    "label": "Your PS2 disc image (ISO): Enthusia Professional Racing, USA (SLUS-20967)",
+    "label": "Your PS2 disc image (ISO): Enthusia Professional Racing, USA (SLUS-20967) or Europe (SLES-53125)",
     "formats": [{"type": "file", "extensions": ["iso", "bin"]}],
-    "check": {"iso9660": "SLUS_209.67", "ids": ["SLUS-20967"]}
+    "check": {"iso9660": "SYSTEM.CNF", "ids": ["SLUS-20967", "SLES-53125"]}
   }],
   "prepare": {
     "program": ["Enthusia-Windows-x64.exe", "Enthusia-Linux-x64.AppImage", "AppRun", "Enthusia.app"],

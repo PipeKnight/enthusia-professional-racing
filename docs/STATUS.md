@@ -492,3 +492,35 @@ build tools that the program would download (all seven checksums right). It took
 ready, the generated code equals the Linux one, and another game was refused. The setup itself plays from power-on into a race in Rev City without a miss. The game
 then opened its window, showed the logos and the opening movie, loaded a saved career and left the card unchanged. All with the software renderer.
 The launcher of the program needs .NET, which this Wine does not have. Its window, its downloads, the graphics card and a real Windows PC are untested.
+
+## 2026-12-25 · European edition
+
+`SLES_531.25`, version 1.01: 631,499 instructions, 6,584 functions, 160 units, no unsupported instructions, 7 rejected guesses. It needs 16 extra entry
+points of its own (`tools/entries-europe.txt`). `tools/entries.py` made that list; for the US program it gives exactly the list used before.
+
+| Seen, software renderer, pad input alone, no dispatch miss | |
+| --- | --- |
+| Start | logos, language menu (English chosen), card warning, picture setup, title and main menu, 640x512 |
+| Speed | 200 pictures advance the race clock by 4.0 s, so 50 pictures a second as on a PAL console |
+| Race | Rev City, one lap, six cars, to the result table: 6th, 2:10.161, driven by `tools/pilot.py` |
+| Career | New Game, Mazda Cosmo Sport, first race retired, week 2 (`tests/career-europe.route`) |
+| Save | made from the start menu on an empty card; a new process loads it by itself, skips the language menu and shows week 1 under CONTINUE |
+| Setup | `tools/desktop.py --prepare` from the disc image in 13.5 minutes on a busy server, 54 vector programs |
+
+Not seen: the other four languages, the other courses, a finished career race, the 60 Hz mode if there is one, and a package of this version.
+
+## 2026-12-25 · More vector programs in the setup
+
+After the setup of 0.1.0 three courses still had to compile programs while driving: Marco Strada four, Tsukuba one, Mystic Caveway one. That took 6 to 27 s
+each time on a busy server, and the game is slower meanwhile. The setup now also plays the starts of Marco Strada (night, rain) and Mystic Caveway
+(dirt). Both go on from a state saved in the main menu. 54 programs are ready instead of 49, for 130 s more on the server. Laps on those two courses then
+compiled nothing; Tsukuba still compiles one. All three laps match their references.
+
+## 2026-12-25 · Fast things show once
+
+`field-lines.patch` mixes two fields, and this game draws a new picture for every field, so in 0.1.0 a car passing close by was visible twice.
+`field-motion.patch` from our Battle Gear 3 port (`PS2_FIELD_MOTION=1`) mixes only what stands still. Compared in the real window at 1920x1080 and 4x,
+through WebGPU as players get it, with and without the patch: Tsukuba (US) and the start in Rev City (Europe), and once more through SDL (US).
+The cars show once on both discs. Placing, course map, speed and lettering keep all their lines over the moving road. The lap time is one
+readable number in all 19 successive pictures caught (5 and 4 through WebGPU, 10 through SDL); more were not caught, because the server was busy.
+Two further patches for lettering that loses lines are therefore left out. Judged by eye, not on a real screen.

@@ -1,6 +1,6 @@
 """Time two full fields of six cars, Rev City from before the start and Speediapolis Ring just after it, unpaced and without pictures.
 
-    python3 -B tools/measure_race.py DISC.iso [--gs vulkan] [--cpus 12-19 --cpus 12-13] [--build local/build-avx2]
+    python3 -B tools/measure_race.py DISC.iso [--gs vulkan] [--cpus 12-19 --cpus 12-15 --cpus 12-13] [--build local/build-avx2]
 
 Resumes local checkpoints and replays recorded pad input. Runs before the first timed one of a scene are not counted; they are
 repeated until every vector program is compiled. After that a run that had to compile one stops the script. "mean" is the runtime's own PS2_TIME figure. The percentiles come from one extra
@@ -26,22 +26,50 @@ SCENES = {"Rev City, start": ("grid1", 7900, ["7520:cross:6", "7800:cross:599"],
           "Speediapolis Ring": ("course4", 8460, [], "speediapolis-ring.inputs")}
 
 
+def cores_free(cpus):
+    """Whether a program can really be pinned to all of CPUS; a control group may exclude some."""
+    low, _, high = cpus.partition("-")
+    wanted = set(range(int(low), int(high or low) + 1))
+    try:
+        os.sched_setaffinity(0, wanted)
+        return os.sched_getaffinity(0) == wanted
+    except OSError:
+        return False
+    finally:
+        os.sched_setaffinity(0, range(os.cpu_count()))
+
+
+def thread_times(pid):
+    """Processor milliseconds that each thread has used so far."""
+    used = {}
+    for task in Path(f"/proc/{pid}/task").iterdir():
+        try:
+            used[task.name] = ((task / "comm").read_text().strip(), int((task / "schedstat").read_text().split()[0]) / 1e6)
+        except OSError:
+            pass  # ended meanwhile
+    return used
+
+
 def run(args, scene, cpus, stamps=False, warm=False):
     state, first, presses, recorded = SCENES[scene]
     state = args.probes / state / "checkpoint.state"
     last = first + args.frames
     game = ROOT / "local/game"
     program = program_in(game)
-    with tempfile.TemporaryDirectory(dir=ROOT / "local") as folder:
+    with tempfile.TemporaryDirectory(dir=args.temp) as folder:
         folder = Path(folder)
         command = [args.build / "ps2run", program, "--disc", args.disc, video_mode(program), "--game-dir", folder, "--quick-dir", folder,
                    "--no-record", "--load-state", state, "--frames", last + 5, "--misses", folder / "misses.txt"]
         env = {k: v for k, v in os.environ.items() if not k.startswith("PS2_")}
-        env.update(PS2_EE_LIVE="0", PS2_VU_LIVE=str(args.vu), PS2_VU_CXX=shutil.which("clang++"), PS2_NO_LOG_COPY="1",
+        env.update(PS2_EE_LIVE="0", PS2_VU_LIVE=str(args.vu), PS2_VU_CXX=shutil.which("clang++"), PS2_NO_LOG_COPY="1", PS2_FIELD_LINES="1",
                    PS2_NO_SDL_PICTURE="1",  # without a screen SDL would draw every picture again on the processor
                    SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy")
         if warm:  # wait for every vector program instead of going on without it
             env["PS2_VU_LIVE_DRAIN"] = "1"
+        if args.scale:
+            env.update(PS2_SCALE=args.scale, PS2_AUTO_SCALE="0")
+        if args.low_spec:  # what the low-spec setting of tools/desktop.py does
+            env.update(PS2_NO_VU_THREAD="1", PS2_HW_CHECK_THREADS="0", PS2_VU_LIVE_JOBS="1")
         env.update({"PS2_GS": "cpu"} if args.gs == "cpu" else {"PS2_GPU_BACKEND": "vulkan"})
         rows = [tuple(map(int, line.split())) for line in (ROOT / "tests" / recorded).read_text().splitlines()]
         rows = [row for row in rows if row[0] <= last + 5]
@@ -60,12 +88,15 @@ def run(args, scene, cpus, stamps=False, warm=False):
             env["PS2_TIME"] = f"{first},{args.frames}"
         log = folder / "log.txt"
         with log.open("wb") as out:
-            runner = subprocess.Popen([*map(str, ["taskset", "-c", cpus, *command])], cwd=game, env=env, stdout=out, stderr=subprocess.STDOUT)
-            times = {}
+            runner = subprocess.Popen([*map(str, [*(["taskset", "-c", cpus] if cpus else []), *command])], cwd=game, env=env, stdout=out, stderr=subprocess.STDOUT)
+            times, used = {}, {}
             if stamps:
                 with open(folder / "commands", "wb", 0) as commands, open(folder / "replies", "rb") as replies:
                     while len(header := replies.read(8)) == 8:
-                        times[struct.unpack("<Q", header)[0]] = time.perf_counter()
+                        frame = struct.unpack("<Q", header)[0]
+                        times[frame] = time.perf_counter()
+                        if frame in (first, last):
+                            used[frame] = thread_times(runner.pid)
                         commands.write(b"N")
             try:
                 runner.wait(args.limit)
@@ -78,6 +109,9 @@ def run(args, scene, cpus, stamps=False, warm=False):
         if len(steps) != args.frames:
             raise SystemExit(f"{scene}: frames are missing\n{text[-800:]}")
         result = [steps[int(len(steps) * share)] for share in (0.5, 0.95, 0.99)] + [steps[-1]]
+        spent = [(name, (ms - used[first].get(task, (name, 0.0))[1]) / args.frames) for task, (name, ms) in used[last].items()]
+        busy = ", ".join(f"{name} {ms:.1f}" for name, ms in sorted(spent, key=lambda t: -t[1])[:5])
+        result += [busy, sum(steps) / len(steps)]
     else:
         took = re.search(r"\[time\] frames .*?: ([\d.]+) ms", text)
         if not took:
@@ -95,6 +129,11 @@ def main():
     parser.add_argument("--repeat", type=int, default=2)
     parser.add_argument("--limit", type=int, default=120, help="seconds before a run is stopped")
     parser.add_argument("--probes", type=Path, default=ROOT / "local/probes", help="folder of the checkpoints")
+    parser.add_argument("--temp", type=Path, default=ROOT / "local", help="folder for each run's own files")
+    parser.add_argument("--scale", help="internal resolution, such as 1 or 2")
+    parser.add_argument("--low-spec", action="store_true", help="fewer threads, as in the low-spec setting")
+    parser.add_argument("--scene", choices=list(SCENES), action="append", help="only this scene")
+    parser.add_argument("--quick", action="store_true", help="one run for each result, printed at once, without a warm-up")
     parser.add_argument("--build", type=lambda p: Path(p).resolve(strict=True), default=ROOT / "local/build",
                         help="folder of the runner; a vu folder in it is used for the vector programs")
     args = parser.parse_args()
@@ -102,8 +141,18 @@ def main():
     if not args.vu.is_dir():
         args.vu = ROOT / ("local/vu" if args.build.name == "build" else f"local/vu-{args.build.name}")
         args.vu.mkdir(exist_ok=True)
-    cores = args.cpus or ["12-19", "12-13"]
+    cores = args.cpus or ["12-19", "12-15", "12-13"]
     began = time.monotonic()
+    if args.quick:
+        what = f"{args.build.name}, {args.gs}, {args.scale or 'automatic'}x{', low-spec' if args.low_spec else ''}"
+        for scene in args.scene or SCENES:
+            for cpus in cores:
+                free = cores_free(cpus)
+                (half, most, _, longest, busy, mean), compiled = run(args, scene, cpus if free else None, stamps=True)
+                cpus += "" if free else " WRONG CORES: not available, not pinned"
+                print(f"{what} | {scene} | cores {cpus} | pictures per second: mean {1000 / mean:.1f}, middle {1000 / half:.1f}, slowest 5 % {1000 / most:.1f} | "
+                      f"longest {longest:.1f} ms | processor ms: {busy} | load {os.getloadavg()[0]:.1f}{' | COMPILED' if compiled else ''}", flush=True)
+        return
     print(f"{args.build.name}, {args.gs}, {args.frames} frames per run, load average before {os.getloadavg()[0]:.1f}", flush=True)
     for scene in SCENES:
         for _ in range(4):
@@ -117,7 +166,7 @@ def main():
             if any(compiled for _, compiled in [*means, frames]):
                 raise SystemExit(f"{scene}: a vector program was compiled during a timed run; run the script again")
             print(f"{scene}, cores {cpus}: mean {' '.join(f'{ms:.2f}' for ms, _ in means)} ms per frame | "
-                  "50 % {:.1f}, 95 % {:.1f}, 99 % {:.1f}, longest {:.1f} ms".format(*frames[0]), flush=True)
+                  "50 % {:.1f}, 95 % {:.1f}, 99 % {:.1f}, longest {:.1f} ms | processor ms per frame: {}".format(*frames[0]), flush=True)
     print(f"{time.monotonic() - began:.0f} s in all, load average after {os.getloadavg()[0]:.1f}")
 
 

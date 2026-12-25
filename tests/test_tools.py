@@ -58,6 +58,18 @@ class Discs(unittest.TestCase):
         self.assertEqual(disc.prepare(source, self.folder / "game", plain)["image"], str(plain.resolve()))
         source.file.close()
 
+    def test_the_european_disc_runs_at_50_hz(self):
+        source = disc.Disc(self.image("europe.iso", sectors(b"SLES_531.25")))
+        self.assertEqual(disc.prepare(source, self.folder / "europe", Path(source.file.name))["video"], "--pal")
+        source.file.close()
+
+    def test_the_profile_and_both_starters_name_every_edition(self):
+        profile = json.loads((ROOT / "recomplauncher.json").read_text(encoding="utf-8"))
+        self.assertEqual(profile["inputs"][0]["check"]["ids"], list(disc.EDITIONS))
+        for name in ("packaging/Launcher.cs", "packaging/AppRun"):
+            for serial in disc.EDITIONS:
+                self.assertIn(serial, (ROOT / name).read_text(encoding="utf-8"))
+
     def test_other_and_damaged_images_are_refused(self):
         other = disc.Disc(self.image("other.iso", sectors(b"SLES_000.01")))
         with self.assertRaisesRegex(ValueError, "found SLES-00001"):

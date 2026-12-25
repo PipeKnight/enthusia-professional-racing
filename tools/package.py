@@ -15,7 +15,7 @@ import zipfile
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # the portable Python does not add it
 import backend
 from build import ROOT, run
-from desktop import ROUTES, TITLE, digest
+from desktop import ENTRIES, EUROPE, ROUTES, TITLE, digest
 
 NEXT = "0.1.1"  # the only place that names the version
 # A release build asks for this version by name (RELEASE_VERSION, set by a manual start of the workflow). Every other build says -dev.
@@ -26,7 +26,8 @@ NAME = "Enthusia"
 APP_ID = "io.github.PipeKnight.Enthusia"
 PROFILE = ROOT / "recomplauncher.json"
 PACKAGING = ROOT / "packaging"
-TOOLS = ("tools/backend.py", "tools/build.py", "tools/controls.py", "tools/desktop.py", "tools/disc.py", "tools/entries.txt")
+TOOLS = ("tools/backend.py", "tools/build.py", "tools/controls.py", "tools/desktop.py", "tools/disc.py",
+         *(f"tools/{name}" for name in ENTRIES.values()), *(f"tests/{name}.route" for name in (*ROUTES, EUROPE)))
 
 
 def text(path):
@@ -71,7 +72,7 @@ def support(dest, work):
                 archive.writestr(zipfile.ZipInfo(file.relative_to(source).as_posix()), text(file), compress_type=zipfile.ZIP_STORED)
         if os.name == "nt":
             (dest / "portable.ps1").write_text(portable_installer(source), encoding="utf-8-sig")
-    for name in ("LICENSE", "patches/LICENSE", *TOOLS, *(f"tests/{r}.route" for r in ROUTES)):
+    for name in ("LICENSE", "patches/LICENSE", *TOOLS):
         (dest / name).parent.mkdir(exist_ok=True)
         (dest / name).write_bytes(text(ROOT / name))
     (dest / "VERSION").write_text(VERSION + "\n", newline="\n")

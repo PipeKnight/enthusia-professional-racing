@@ -1,7 +1,8 @@
 # Enthusia Professional Racing Recomp
 
 An independent port of Enthusia Professional Racing (Konami, 2005) for PlayStation 2. It compiles the game on your computer from your
-own disc and runs it in a window. It works with the US disc `SLUS-20967` (version 1.01) only.
+own disc and runs it in a window. It works with the US disc `SLUS-20967` and, from version 0.1.1
+of the port on, with the European disc `SLES-53125`. Both have to be version 1.01 of the game.
 
 Finished versions are on the [Releases](https://github.com/PipeKnight/enthusia-professional-racing/releases) page. **Nobody has played the port by hand yet**; the table below says what was tested and how.
 
@@ -14,6 +15,7 @@ Everything was tested with programs that press the buttons, on Linux and without
 | | |
 | --- | --- |
 | Seen working | One lap on each of the six courses that are open at first, a career race won, saved and still there after a restart, the first two stages of Driving Revolution |
+| European disc | Menus in English, one lap of Rev City to the result table, a career saved and loaded after a restart. The other languages and courses were not tried |
 | Setup | From the Linux AppImage with a real disc image, and a start with each setting for RecompLauncher |
 | Not tested by hand | Screen, sound from speakers, real controllers and wheels |
 | Not tested on a real computer with a disc | Windows and macOS. The Windows files set the game up and start it under Wine on Linux; the launcher window itself did not run there. The macOS package is only built, and tested with a made-up program |

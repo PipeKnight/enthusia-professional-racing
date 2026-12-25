@@ -25,9 +25,13 @@ TITLE = "Enthusia Professional Racing"
 DATA = "ENTHUSIA_DATA"
 CARD = "Enthusia.ps2"
 LIB = ".dll" if os.name == "nt" else ".dylib" if sys.platform == "darwin" else ".so"
-# From power-on without a card into a race in Rev City. Its start needs most of the vector programs that the six courses use.
-ROUTES = {"prepare": 8700}
-ENTRIES = ROOT / "tools/entries.txt"  # code addresses the translator cannot find by itself; made by tools/entries.py
+# From power-on without a card into races in Rev City, on Marco Strada (rain at night) and on Mystic Caveway (dirt). Together they
+# need nearly all vector programs of the six courses. The first route saves the menu at SPLIT; the others go on from there.
+ROUTES = {"prepare": 8700, "prepare-marco-strada": 9700, "prepare-mystic-caveway": 8700}
+SPLIT = 3690
+EUROPE = "prepare-europe"  # takes the place of the first route: this edition asks for a language first
+# Code addresses the translator cannot find by itself; made by tools/entries.py.
+ENTRIES = {"SLUS-20967": "entries.txt", "SLES-53125": "entries-europe.txt"}
 RUNNER = "build/ps2run" + EXE
 
 
@@ -83,7 +87,7 @@ def environment(slot, compiler, api="auto"):
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith("PS2_")}
     env.update(PS2_EE_LIVE="0", PS2_VU_LIVE=str(slot / "vu"), PS2_VU_LIVE_DRAIN="1", PS2_VU_CXX=str(compiler),
                PS2_WHEEL_FFB="off", PS2_WINDOW_TITLE=TITLE, PS2_NO_LOG_COPY="1",
-               PS2_FIELD_LINES="1")  # the game shows the even lines of its picture in one field and the odd ones in the next
+               PS2_FIELD_LINES="1", PS2_FIELD_MOTION="1")  # the game splits its picture over two fields and moves in both; see docs/STATUS.md
     if api == "software":
         env["PS2_GS"] = "cpu"
     elif api != "auto":
@@ -98,14 +102,17 @@ def warm(slot, command, compiler):
     env.update(PS2_TEST_DRAW_EVERY="1000", PS2_VU_LIVE_PRIORITY="normal", PS2_VU_LIVE_JOBS="2")
     programs = 0
     steps = [(0.75 + 0.23 * i / len(ROUTES), name, frames) for i, (name, frames) in enumerate(ROUTES.items())]
+    menu = slot / "menu.state"
     for part, name, frames in (*steps, (0.98, "reload", 1)):
         progress(part, "Checking the vector programs" if name == "reload" else "Preparing the vector programs")
         presses = []
         if name in ROUTES:
-            for line in (ROOT / f"tests/{name}.route").read_text().splitlines():
+            route = EUROPE if name == "prepare" and "--pal" in command else name
+            for line in (ROOT / f"tests/{route}.route").read_text().splitlines():
                 step = line.split("#")[0].strip()
-                if step:  # FRAME:BUTTON:FRAMES or FRAME:STICK:VALUE:FRAMES
+                if step and (name == "prepare" or int(step.split(":")[0]) > SPLIT):  # FRAME:BUTTON:FRAMES or FRAME:STICK:VALUE:FRAMES
                     presses += ["--axis" if step.count(":") == 3 else "--press", step]
+            presses += ["--save-state", f"{SPLIT}:{menu}"] if name == "prepare" else ["--load-state", menu]
         with tempfile.TemporaryDirectory(dir=slot) as temp:
             log = slot / f"warm-{name}.log"
             with log.open("wb") as stream:
@@ -121,6 +128,7 @@ def warm(slot, command, compiler):
             raise RuntimeError(f"A vector program could not be compiled; see {log}")
         programs += sum(int(n) for n in re.findall(r"\] (\d+) new vector programs compiled in ", text))
     loaded = re.search(r"\] loaded (\d+) compiled vector programs from ", text)
+    menu.unlink()
     if not programs or not loaded or int(loaded[1]) != programs:
         raise RuntimeError(f"{programs} vector programs were compiled, but the next start loaded {loaded[1] if loaded else 'none'}")
     print(f"{programs} vector programs ready", flush=True)
@@ -144,7 +152,7 @@ def setup(args):
     key = hashlib.sha256(elf)
     key.update(backend.revision().encode())
     key.update(subprocess.check_output([compiler, "--version"]))
-    for name in ("build.py", "disc.py", "desktop.py", "entries.txt"):
+    for name in ("build.py", "disc.py", "desktop.py", ENTRIES[serial]):
         key.update((ROOT / "tools" / name).read_bytes())
     slot = base / key.hexdigest()[:20]
     info = {"program": program, "video": discs.EDITIONS[serial]}
@@ -161,7 +169,7 @@ def setup(args):
     (slot / "ready.json").unlink(missing_ok=True)
     progress(0.03, "Translating the game")
     with subprocess.Popen([sys.executable, "-I", "-B", ROOT / "tools/build.py", "--work", slot, "--downloads", base / "downloads", "--jobs", str(args.jobs),
-                           "--entries", ENTRIES, "--cpu", args.cpu], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                           "--entries", ROOT / "tools" / ENTRIES[serial], "--cpu", args.cpu], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                           text=True, encoding="utf-8", errors="replace") as build:
         shown = 0.0
         for line in build.stdout:

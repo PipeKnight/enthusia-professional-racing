@@ -1,0 +1,28 @@
+# Used by the setup, European edition: from power-on without a memory card, in English, into a race in Rev City. FRAME:BUTTON:DURATION
+600:cross:6    # English
+1200:cross:6
+1500:cross:6
+1800:cross:6
+2100:cross:6
+2400:cross:6
+2700:start:6
+2900:start:6
+3100:start:6
+3300:start:6
+3500:start:6
+3700:start:6
+4520:down:5    # Free Racing
+4560:down:5
+4620:cross:6
+5000:cross:6   # Rev City
+5300:cross:6
+5710:left:5    # one lap
+5730:left:5
+5760:cross:6
+5980:cross:6
+6250:cross:6   # Nissan R390 GT1
+6520:cross:6
+6700:cross:6
+6900:cross:6   # shift assist
+7520:cross:6   # start
+7800:cross:599 # accelerator

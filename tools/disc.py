@@ -10,8 +10,10 @@ import re
 import struct
 
 # Serial of each known edition -> video option for the runner.
-EDITIONS = {"SLUS-20967": "--ntsc"}
-PROGRAM = "e3496cc796be89e70b891a0e41a2351f4f59b77af273df35c4548a0cbd204815"  # its boot program, version 1.01
+EDITIONS = {"SLUS-20967": "--ntsc", "SLES-53125": "--pal"}
+# SHA-256 of their boot programs, both version 1.01.
+PROGRAMS = {"SLUS-20967": "e3496cc796be89e70b891a0e41a2351f4f59b77af273df35c4548a0cbd204815",
+            "SLES-53125": "4883a5d7828a0d9c7061eccaa71a102a69ea1fcf6824e593916670eba7a7bfea"}
 # (stride, user data offset) in the order they are tried.
 LAYOUTS = ((2048, 0), (2352, 24), (2352, 16), (2336, 8), (2448, 24))
 
@@ -95,9 +97,9 @@ def identify(disc):
 
 
 def known(elf):
-    """The list of code addresses belongs to one version of the program."""
-    if hashlib.sha256(elf).hexdigest() != PROGRAM:
-        raise ValueError("This is another version of the game, or its program was changed. Only the original US version 1.01 is supported")
+    """Each list of code addresses belongs to one version of the program."""
+    if hashlib.sha256(elf).hexdigest() not in PROGRAMS.values():
+        raise ValueError("This is another version of the game, or its program was changed. Only the original US and European versions 1.01 are supported")
 
 
 def prepare(disc, game, path, image=None):

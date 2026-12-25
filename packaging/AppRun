@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-prompt="Select your Enthusia Professional Racing disc image (USA, SLUS-20967)"
+prompt="Select your Enthusia Professional Racing disc image (USA SLUS-20967 or Europe SLES-53125)"
 if [ "$(uname -s)" = Darwin ]; then
     root="$dir"
     export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"

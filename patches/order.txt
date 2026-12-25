@@ -110,4 +110,5 @@ exact-lines.patch
 iop-start-args.patch
 vu1-add-immediate-guard.patch
 field-lines.patch
+field-motion.patch
 host-uploads.patch
