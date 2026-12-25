@@ -1,10 +1,10 @@
 # Enthusia Professional Racing Recomp
 
 An independent port of Enthusia Professional Racing (Konami, 2005) for PlayStation 2. It compiles the game on your computer from your
-own disc and runs it in a window. It works with the US disc `SLUS-20967` and, from version 0.1.1
-of the port on, with the European disc `SLES-53125`. Both have to be version 1.01 of the game.
+own disc and runs it in a window. It works with the US disc `SLUS-20967` and the European disc
+`SLES-53125`, both in version 1.01 of the game. The current version of the port is [0.1.1](docs/RELEASE-0.1.1.md).
 
-Finished versions are on the [Releases](https://github.com/PipeKnight/enthusia-professional-racing/releases) page. **Nobody has played the port by hand yet**; the table below says what was tested and how.
+Finished versions are on the [Releases](https://github.com/PipeKnight/enthusia-professional-racing/releases) page. **The port has not been tested by hand yet**; the table below says what was tested and how.
 
 No game data is included. You need an image of your own disc: `.iso`, or `.bin` with raw sectors.
 
@@ -16,7 +16,7 @@ Everything was tested with programs that press the buttons, on Linux and without
 | --- | --- |
 | Seen working | One lap on each of the six courses that are open at first, a career race won, saved and still there after a restart, the first two stages of Driving Revolution |
 | European disc | Menus in English, one lap of Rev City to the result table, a career saved and loaded after a restart. The other languages and courses were not tried |
-| Setup | From the Linux AppImage with a real disc image, and a start with each setting for RecompLauncher |
+| Setup | From the Linux AppImage of 0.1.0 with the US disc, and a start with each setting for RecompLauncher. For 0.1.1 the same setup tool with both discs |
 | Not tested by hand | Screen, sound from speakers, real controllers and wheels |
 | Not tested on a real computer with a disc | Windows and macOS. The Windows files set the game up and start it under Wine on Linux; the launcher window itself did not run there. The macOS package is only built, and tested with a made-up program |
 | Not seen | The courses that are locked at first, later parts of the career, Driving Revolution from stage 3 on |
@@ -32,8 +32,8 @@ the RecompLauncher profile covers.
 | Linux x64 | `Enthusia-Linux-x64.AppImage` or `.tar.gz` | Python 3.10+, Clang, CMake, Ninja, curl, SDL2 development files |
 | macOS 15 or later, Apple Silicon | `Enthusia-macOS-arm64.dmg`, or the `.zip` for RecompLauncher | the same, for example `brew install cmake ninja sdl2` and Xcode's command line tools |
 
-Start it and choose your disc image. The first start builds the game, which took under ten minutes in my test and needs about 350 MB, on
-Windows about 1 GB more for the tools. Later starts go straight to it. Memory card, keys, quick saves and
+Start it and choose your disc image. The first start builds the game, which took about a quarter of an hour in my tests on a busy computer
+and needs about 350 MB, on Windows about 1 GB more for the tools. Later starts go straight to it. Changing to the other edition builds it again. Memory card, keys, quick saves and
 logs are kept in the data folder: `%LOCALAPPDATA%\EnthusiaRecomp`, `~/.local/share/EnthusiaRecomp` or
 `~/Library/Application Support/EnthusiaRecomp`.
 
