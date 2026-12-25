@@ -5,12 +5,17 @@
 Resumes local checkpoints and replays recorded pad input. Runs before the first timed one of a scene are not counted; they are
 repeated until every vector program is compiled. After that a run that had to compile one stops the script. "mean" is the runtime's own PS2_TIME figure. The percentiles come from one extra
 run in which this script takes the time at every video frame; that costs a little and is only comparable with itself.
-60 frames a second need 16.7 ms. No window, scaling or sound device is involved, so a real game has more to do.
---card times the work of the graphics card instead: the sum of all its steps for a picture, shown in a 1920x1080 window of a virtual
-screen (needs Xvfb). The runner waits for the card after every step list then, so such a run says nothing about the processor. A virtual screen takes about 0.2 s for every picture of that size, so give a --state and few --frames.
+60 frames a second need 16.7 ms. No sound device is involved, so a real game has a little more to do.
+Without a window the runner copies every picture back from the card, which players never pay for: the rates are too low, most at 2x and above.
+--window 64x48 draws into a window of a virtual screen instead (needs Xvfb and xdotool). Keep it small: copying a large picture to such a
+screen takes about 0.2 s. The size is checked in every run.
+--card times the work of the graphics card instead: the sum of all its steps for a picture. The runner waits for the card after every step
+list then, so such a run says nothing about the processor. A card with little to do lowers its clock and takes longer; the clock during the
+timed part is printed for that reason (nvidia-smi). With --window the last step, which puts the picture into the window, is shown as well.
 Nothing here is evidence unless the cores and the graphics card are otherwise idle; the load average is printed for that reason.
 """
 import argparse
+import atexit
 import os
 from pathlib import Path
 import re
@@ -18,6 +23,7 @@ import shutil
 import struct
 import subprocess
 import tempfile
+import threading
 import time
 
 from disc import program_in, video_mode
@@ -52,40 +58,55 @@ def thread_times(pid):
     return used
 
 
+def resize(runner, args, done):
+    """Give the runner's window the size asked for as soon as it is there, and note when it had it."""
+    ask = lambda *words: subprocess.run(["xdotool", *words], env={**os.environ, "DISPLAY": args.display}, capture_output=True, text=True).stdout
+    width, height = args.window.split("x")
+    while runner.poll() is None:
+        if window := ask("search", "--onlyvisible", "--pid", str(runner.pid)).split():
+            ask("windowsize", window[-1], width, height)
+            if f"WIDTH={width}\nHEIGHT={height}\n" in ask("getwindowgeometry", "--shell", window[-1]):
+                done.append(time.perf_counter())
+                return
+        time.sleep(0.02)
+
+
 def card(args, scene, cpus):
-    """Milliseconds that the graphics card worked on each picture, and on the last step alone, which puts it into the window."""
+    """Milliseconds that the graphics card worked on each picture, and on the last step alone, which puts it into a window; its clock in MHz."""
     first = args.state[0] + 10 if args.state else SCENES[scene][1]
     with tempfile.TemporaryDirectory(dir=args.temp) as folder:
         profile = Path(folder) / "profile.txt"
-        read, write = os.pipe()
-        screen = subprocess.Popen(["Xvfb", "-displayfd", str(write), "-screen", "0", "1920x1080x24", "-nolisten", "tcp"], pass_fds=[write],
-                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        os.close(write)
+        extra = {"PS2_GPU_PROFILE": f"{first},{first + args.frames},{profile}"}
+        meter = None
+        clocks, period = [], []
         try:
-            with os.fdopen(read) as number:
-                display = f":{number.readline().strip()}"
-            env = dict(DISPLAY=display, SDL_VIDEODRIVER="x11", PS2_WINDOW_SIZE="1920x1080", PS2_GPU_PROFILE=f"{first},{first + args.frames},{profile}")
-            compiled = run(args, scene, cpus, window=env)[1]
+            if shutil.which("nvidia-smi"):
+                meter = subprocess.Popen(["nvidia-smi", "--query-gpu=clocks.gr", "--format=csv,noheader,nounits", "--loop-ms=100"],
+                                         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+                threading.Thread(target=lambda: clocks.extend((time.perf_counter(), line.strip()) for line in meter.stdout), daemon=True).start()
+            compiled = run(args, scene, cpus, stamps=True, extra=extra, period=period)[1]
         finally:
-            screen.terminate()
-            screen.wait()
+            if meter:
+                meter.terminate()
+                meter.wait()
         whole, shown = {}, {}
         for line in profile.read_text().splitlines():
             frame, _, step, ns = line.split()[:4]
             whole[frame] = whole.get(frame, 0) + int(ns) / 1e6
             if step == "present":
                 shown[frame] = int(ns) / 1e6
-    if not shown:
+    if not whole or args.window and not shown:
         raise SystemExit(f"{scene}: the card reported no times")
-    return sorted(whole.values()), sorted(shown.values()), compiled
+    clocks = sorted(int(mhz) for at, mhz in clocks if period[0] <= at <= period[1] and mhz.isdigit())
+    return sorted(whole.values()), sorted(shown.values()), clocks, compiled
 
 
-def run(args, scene, cpus, stamps=False, warm=False, window=None):
+def run(args, scene, cpus, stamps=False, warm=False, extra=None, period=None):
     state, first, presses, recorded = SCENES[scene]
     state = args.probes / state / "checkpoint.state"
     if args.state:
         begins, state = args.state
-        first = begins + 10 if window else max(first, begins + 60)
+        first = begins + 10 if extra else max(first, begins + 60)
     last = first + args.frames
     game = ROOT / "local/game"
     program = program_in(game)
@@ -101,9 +122,12 @@ def run(args, scene, cpus, stamps=False, warm=False, window=None):
             env["PS2_VU_LIVE_DRAIN"] = "1"
         if args.scale:
             env.update(PS2_SCALE=args.scale, PS2_AUTO_SCALE="0")
-        if window:
+        if extra:
+            env.update(extra)
+        if args.window:  # the program takes no window smaller than 320x240; resize() makes it smaller
+            width, height = map(int, args.window.split("x"))
             del env["PS2_NO_SDL_PICTURE"]
-            env.update(window)
+            env.update(DISPLAY=args.display, SDL_VIDEODRIVER="x11", PS2_NO_LIMIT="1", PS2_WINDOW_SIZE=f"{max(width, 320)}x{max(height, 240)}")
             command.append("--window")
         if args.low_spec:  # what the low-spec setting of tools/desktop.py does
             env.update(PS2_NO_VU_THREAD="1", PS2_HW_CHECK_THREADS="0", PS2_VU_LIVE_JOBS="1")
@@ -121,12 +145,14 @@ def run(args, scene, cpus, stamps=False, warm=False, window=None):
             os.mkfifo(folder / "commands")
             os.mkfifo(folder / "replies")
             env["PS2_DRIVE"] = f"{folder / 'commands'},{folder / 'replies'}"
-        elif not window:
+        else:
             env["PS2_TIME"] = f"{first},{args.frames}"
         log = folder / "log.txt"
         with log.open("wb") as out:
             runner = subprocess.Popen([*map(str, [*(["taskset", "-c", cpus] if cpus else []), *command])], cwd=game, env=env, stdout=out, stderr=subprocess.STDOUT)
-            times, used = {}, {}
+            times, used, resized = {}, {}, []
+            if args.window:
+                threading.Thread(target=resize, args=(runner, args, resized), daemon=True).start()
             if stamps:
                 with open(folder / "commands", "wb", 0) as commands, open(folder / "replies", "rb") as replies:
                     while len(header := replies.read(8)) == 8:
@@ -141,6 +167,12 @@ def run(args, scene, cpus, stamps=False, warm=False, window=None):
                 runner.kill()
                 raise SystemExit(f"{scene}: a run took more than {args.limit} s; the lines above are complete") from None
         text = log.read_text(errors="replace")
+    if args.window:
+        drawn = re.findall(r"\[video\] surface (\d+x\d+)", text)
+        if "presenting through WebGPU" not in text or not drawn or drawn[-1] != args.window:
+            args.faults.append(f"WRONG WINDOW: drawn at {drawn[-1:]}")
+        elif not resized or stamps and resized[0] > times.get(first, 0):
+            args.faults.append("WRONG WINDOW: not small in time")
     if stamps:
         steps = sorted((times[f + 1] - times[f]) * 1000 for f in range(first, last) if f in times and f + 1 in times)
         if len(steps) != args.frames:
@@ -148,10 +180,10 @@ def run(args, scene, cpus, stamps=False, warm=False, window=None):
         result = [steps[int(len(steps) * share)] for share in (0.5, 0.95, 0.99)] + [steps[-1]]
         spent = [(name, (ms - used[first].get(task, (name, 0.0))[1]) / args.frames) for task, (name, ms) in used[last].items()]
         busy = ", ".join(f"{name} {ms:.1f}" for name, ms in sorted(spent, key=lambda t: -t[1])[:5])
+        if period is not None:
+            period += [times[first], times[last]]
         budget = 1000 / (50 if video_mode(program) == "--pal" else 60)
         result += [busy, sum(steps) / len(steps), sum(ms > budget for ms in steps)]
-    elif window:
-        result = None
     else:
         took = re.search(r"\[time\] frames .*?: ([\d.]+) ms", text)
         if not took:
@@ -177,6 +209,7 @@ def main():
     parser.add_argument("--state", type=lambda s: (int(s.split(":", 1)[0]), Path(s.split(":", 1)[1]).resolve(strict=True)), metavar="FRAME:FILE",
                         help="with one --scene: go on from this state, saved at FRAME on the same drive; the timed part begins 60 frames later at the earliest (--card: 10)")
     parser.add_argument("--card", action="store_true", help="with --quick: time the graphics card's own work")
+    parser.add_argument("--window", metavar="WIDTHxHEIGHT", help="draw into a window of this size on a virtual screen")
     parser.add_argument("--build", type=lambda p: Path(p).resolve(strict=True), default=ROOT / "local/build",
                         help="folder of the runner; a vu folder in it is used for the vector programs")
     args = parser.parse_args()
@@ -186,6 +219,21 @@ def main():
     if not args.vu.is_dir():
         args.vu = ROOT / ("local/vu" if args.build.name == "build" else f"local/vu-{args.build.name}")
         args.vu.mkdir(exist_ok=True)
+    args.faults = []
+
+    def faults():
+        said = "".join(f" | {fault}" for fault in args.faults)
+        args.faults.clear()
+        return said
+
+    if args.window:
+        read, write = os.pipe()
+        screen = subprocess.Popen(["Xvfb", "-displayfd", str(write), "-screen", "0", "1920x1080x24", "-nolisten", "tcp"], pass_fds=[write],
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        atexit.register(lambda: (screen.terminate(), screen.wait()))
+        os.close(write)
+        with os.fdopen(read) as number:
+            args.display = f":{number.readline().strip()}"
     cores = args.cpus or ["12-19", "12-15", "12-13"]
     began = time.monotonic()
     if args.quick:
@@ -194,15 +242,18 @@ def main():
             for cpus in cores:
                 free = cores_free(cpus)
                 if args.card:
-                    times, shown, compiled = card(args, scene, cpus if free else None)
-                    print(f"{what} | {scene} | card's own ms per picture, window 1920x1080: middle {times[len(times) // 2]:.2f}, slowest 5 % {times[len(times) * 95 // 100]:.2f}, "
-                          f"longest {times[-1]:.2f}, of these for showing it {shown[len(shown) // 2]:.2f} | {len(times)} pictures | load {os.getloadavg()[0]:.1f}"
-                          f"{' | COMPILED' if compiled else ''}", flush=True)
+                    times, shown, clocks, compiled = card(args, scene, cpus if free else None)
+                    clock = f"clock {clocks[len(clocks) // 2]} MHz ({clocks[0]} to {clocks[-1]})" if clocks else "clock unknown"
+                    where = f"window {args.window}, {shown[len(shown) // 2]:.2f} of it for showing the picture" if shown else "without a window"
+                    print(f"{what} | {scene} | card's own ms per picture: middle {times[len(times) // 2]:.2f}, slowest 5 % {times[len(times) * 95 // 100]:.2f}, "
+                          f"longest {times[-1]:.2f} | {clock} | {where} | {len(times)} pictures | load {os.getloadavg()[0]:.1f}{' | COMPILED' if compiled else ''}{faults()}", flush=True)
                     continue
                 (half, most, worst, longest, busy, mean, over), compiled = run(args, scene, cpus if free else None, stamps=True)
                 cpus += "" if free else " WRONG CORES: not available, not pinned"
                 print(f"{what} | {scene} | cores {cpus} | pictures per second: mean {1000 / mean:.1f}, middle {1000 / half:.1f}, slowest 5 % {1000 / most:.1f}, slowest 1 % {1000 / worst:.1f} | "
-                      f"longest {longest:.1f} ms, over the budget {over} of {args.frames} | processor ms: {busy} | load {os.getloadavg()[0]:.1f}{' | COMPILED' if compiled else ''}", flush=True)
+                      f"longest {longest:.1f} ms, over the budget {over} of {args.frames} | processor ms: {busy} | "
+                      f"{f'window {args.window}, direct' if args.window else 'no window, picture copied back'} | load {os.getloadavg()[0]:.1f}"
+                      f"{' | COMPILED' if compiled else ''}{faults()}", flush=True)
         return
     print(f"{args.build.name}, {args.gs}, {args.frames} frames per run, load average before {os.getloadavg()[0]:.1f}", flush=True)
     for scene in SCENES:
