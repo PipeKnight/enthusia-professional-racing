@@ -525,7 +525,7 @@ The cars show once on both discs. Placing, course map, speed and lettering keep 
 readable number in all 19 successive pictures caught (5 and 4 through WebGPU, 10 through SDL); more were not caught, because the server was busy.
 Two further patches for lettering that loses lines are therefore left out. Judged by eye, not on a real screen.
 
-## 2026-12-25 · Speed on two and four slow cores
+## 2026-12-25 · Speed on two and four slow cores, without a window
 
 Measured from 09:27 to 09:30 on an otherwise idle computer (load below 3 after the first run) with `tools/measure_race.py --quick`: the runner that the
 setup of 0.1.0 built (AVX2, `c26b678e`) and the same code for SSE2 (`ecc548a0`), 600 frames of six cars for each result, unpaced, on E-cores at 3.5 GHz as a
@@ -544,11 +544,9 @@ stand-in for a weak processor, with Vulkan on an RTX 4000 SFF Ada. Pictures per 
 
 - No frame of the 12,000 took longer than the 16.7 ms it may take, on two cores as well. In a second pass at 1x with AVX2 on two and four
   cores the means differed by 1.2 % at most, the slowest 5 % by 1.4 %.
-- One thread sets the speed: the emulation of the main processor takes 9 to 12 ms of each frame, the next thread at most 3.6 ms. More than two cores do not
-  help, and neither does the low-spec setting here.
-- 2x costs 1.2 to 1.6 ms of that thread for each frame, although the card has room to spare.
-- By these figures a processor core about a quarter slower than these still holds 60 with AVX2 at 1x (the longest frame leaves 27 %).
-  With SSE2 14 % are left.
+- **Correction, same day:** these runs had no window, and that is not how the game runs for players. Without a window the emulation, the vector units and the
+  drawing share one thread, and every picture is copied back from the card. In a window they have a thread each and nothing is copied back. So the table does not
+  show what more cores, 2x or the low-spec setting change for players, and the figures cannot be compared with other computers. A measurement in a window follows.
 - Not covered: a slow graphics card, showing the picture on a screen, sound, other courses, and `field-motion.patch`, which came later.
 
 ## 2026-12-25 · Full screen
