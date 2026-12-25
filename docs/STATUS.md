@@ -524,3 +524,39 @@ through WebGPU as players get it, with and without the patch: Tsukuba (US) and t
 The cars show once on both discs. Placing, course map, speed and lettering keep all their lines over the moving road. The lap time is one
 readable number in all 19 successive pictures caught (5 and 4 through WebGPU, 10 through SDL); more were not caught, because the server was busy.
 Two further patches for lettering that loses lines are therefore left out. Judged by eye, not on a real screen.
+
+## 2026-12-25 · Speed on two and four slow cores
+
+Measured from 09:27 to 09:30 on an otherwise idle computer (load below 3 after the first run) with `tools/measure_race.py --quick`: the runner that the
+setup of 0.1.0 built (AVX2, `c26b678e`) and the same code for SSE2 (`ecc548a0`), 600 frames of six cars for each result, unpaced, on E-cores at 3.5 GHz as a
+stand-in for a weak processor, with Vulkan on an RTX 4000 SFF Ada. Pictures per second; the game needs 60.
+
+| Runner, resolution, cores | Rev City, start: mean / slowest 5 % | Speediapolis Ring: mean / slowest 5 % | Longest frame |
+| --- | --- | --- | --- |
+| AVX2, 1x, two | 94.6 / 86.5 | 111.2 / 87.9 | 12.1 ms |
+| AVX2, 1x, four | 96.1 / 87.8 | 111.9 / 88.4 | 11.9 ms |
+| AVX2, 1x, eight | 95.2 / 87.1 | 112.7 / 88.9 | 12.0 ms |
+| AVX2, 1x, two, low-spec setting | 95.8 / 87.6 | 112.2 / 88.8 | 12.0 ms |
+| AVX2, 2x, two | 82.6 / 75.5 | 98.6 / 77.7 | 13.9 ms |
+| AVX2, 2x, four | 82.7 / 75.4 | 98.0 / 77.1 | 13.9 ms |
+| SSE2, 1x, two | 80.5 / 73.5 | 96.5 / 73.6 | 14.2 ms |
+| SSE2, 1x, four | 80.6 / 73.4 | 96.6 / 73.8 | 14.3 ms |
+
+- No frame of the 12,000 took longer than the 16.7 ms it may take, on two cores as well. In a second pass at 1x with AVX2 on two and four
+  cores the means differed by 1.2 % at most, the slowest 5 % by 1.4 %.
+- One thread sets the speed: the emulation of the main processor takes 9 to 12 ms of each frame, the next thread at most 3.6 ms. More than two cores do not
+  help, and neither does the low-spec setting here.
+- 2x costs 1.2 to 1.6 ms of that thread for each frame, although the card has room to spare.
+- By these figures a processor core about a quarter slower than these still holds 60 with AVX2 at 1x (the longest frame leaves 27 %).
+  With SSE2 14 % are left.
+- Not covered: a slow graphics card, showing the picture on a screen, sound, other courses, and `field-motion.patch`, which came later.
+
+## 2026-12-25 · Full screen
+
+The released 0.1.0 package fills the screen under a window manager (openbox, 1920x1080: picture 1440x1080 in the middle), and F11 in a running race switches
+there and back; X11, the game and the picture agree on the size each time. On a bare X server without a window manager most of the picture was cut off: SDL
+2.30 reports the size of the display while the window keeps its own. `fullscreen-guard.patch` uses a borderless window over the display there. Its test
+`ps2fullscreentest` compares SDL's size with the one X11 gives the window: right without a window manager, with openbox and after openbox was killed; with the guard
+switched off (`PS2_FULLSCREEN_GUARD=0`) it finds the fault. The game itself, started in full screen in a race without a window manager and switched
+twice with F11, shows the whole picture each time (Vulkan, WebGPU window). The Windows files, set up and started in full screen under Wine 9 with the
+software renderer, use SDL's own full screen as before.

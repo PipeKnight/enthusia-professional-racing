@@ -112,3 +112,4 @@ vu1-add-immediate-guard.patch
 field-lines.patch
 field-motion.patch
 host-uploads.patch
+fullscreen-guard.patch

@@ -20,7 +20,7 @@ Nothing here is accepted until STATUS.md links a capture, log or test for it.
 | The game's own wheel driver (`LGDEVW.IRX`), pressure from a real controller | open |
 | Sound: music, engine, menu | present in the sound chip output; device playback open |
 | GPU renderer against the software reference | sampled in menus, preview and five courses; edge pixels differ, see STATUS.md |
-| Real-time speed (needs an exclusive measurement window) | open |
+| Real-time speed (needs an exclusive measurement window) | two scenes with six cars never miss 60 pictures a second on two slow cores, also at 2x and with SSE2; slow graphics cards and whole races open |
 | Windows, Linux and macOS packages | 0.1.0 released. Linux AppImage: setup from the disc and a start with every launcher setting; the files of the Windows program: setup and start under Wine. A real Windows PC and macOS with a disc open |
 | European edition | menus in English, a lap in Rev City to the results, a career saved and loaded after a restart, setup from the disc; other languages and courses open |
 | RecompLauncher | the profile's own commands work with the AppImage; not tried in the launcher |
