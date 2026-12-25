@@ -626,3 +626,14 @@ here, so the card lowers its clock at times. The last column takes that out: tim
 | 4x, window of 1920x1080 | 11.0 ms | 11.5 ms | 1560 MHz (steady) | 11.0 ms, 0.5 of it for putting the picture into the window |
 
 Not covered: weak graphics cards, other drivers and Windows, SSE2, the European disc, other courses and whole races, sound, and a real screen. One run for each figure.
+
+## 2026-12-25 · Slow uploads: small and scattered ones count too
+
+`host-uploads.patch` now has the newer form from my [Racing Battle](https://github.com/PipeKnight/racing-battle-c1-grand-prix) port (commit 871ec34). The form in 0.1.1
+looks at single large copies to the graphics card. The new one adds up the time that slow copies lose, small ones too: it changes to the other way when copies in a row
+have lost 250 ms, or several within about a second 500 ms. One short pause of the computer is no longer enough.
+
+- The package check now builds and runs the patch's own test of this rule (`ps2uploadtest`).
+- 158 pictures of five courses at 1x and at 2x are the same as with the form before. That runner also had other new drawing patches, which are not in this version yet.
+- The real fault has not shown up in this game. In my [Battle Gear 3](https://github.com/PipeKnight/battle-gear-3) port, 15 of 50 starts were slow with the new form, and all
+  15 changed over. Whether the speed after a change is as good as in a healthy start is still open.
