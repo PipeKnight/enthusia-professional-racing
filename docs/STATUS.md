@@ -486,3 +486,9 @@ were checked on Linux:
 
 Not tested when it was published: the package in a window on a graphics card, any Windows or macOS setup with a disc, the start through
 RecompLauncher, and playing by hand.
+
+**Windows, under Wine only.** On the same day the files inside the published Windows program set the game up from the disc on Linux with Wine 9 and the
+build tools that the program would download (all seven checksums right). It took 14 minutes on four slow shared cores. All 49 vector programs were
+ready, the generated code equals the Linux one, and another game was refused. The setup itself plays from power-on into a race in Rev City without a miss. The game
+then opened its window, showed the logos and the opening movie, loaded a saved career and left the card unchanged. All with the software renderer.
+The launcher of the program needs .NET, which this Wine does not have. Its window, its downloads, the graphics card and a real Windows PC are untested.

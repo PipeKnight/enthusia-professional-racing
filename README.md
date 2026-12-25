@@ -16,7 +16,7 @@ Everything was tested with programs that press the buttons, on Linux and without
 | Seen working | One lap on each of the six courses that are open at first, a career race won, saved and still there after a restart, the first two stages of Driving Revolution |
 | Setup | From the Linux AppImage with a real disc image, and a start with each setting for RecompLauncher |
 | Not tested by hand | Screen, sound from speakers, real controllers and wheels |
-| Not tested with a disc | Windows and macOS. There the packages are only built, and tested with a made-up program |
+| Not tested on a real computer with a disc | Windows and macOS. The Windows files set the game up and start it under Wine on Linux; the launcher window itself did not run there. The macOS package is only built, and tested with a made-up program |
 | Not seen | The courses that are locked at first, later parts of the career, Driving Revolution from stage 3 on |
 
 [Status](docs/STATUS.md) names the evidence, [acceptance](docs/ACCEPTANCE.md) what is open, and [launcher features](docs/LAUNCHER.md) what
