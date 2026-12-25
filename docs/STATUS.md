@@ -525,6 +525,10 @@ The cars show once on both discs. Placing, course map, speed and lettering keep 
 readable number in all 19 successive pictures caught (5 and 4 through WebGPU, 10 through SDL); more were not caught, because the server was busy.
 Two further patches for lettering that loses lines are therefore left out. Judged by eye, not on a real screen.
 
+Later that day two longer rows through WebGPU: 64 successive pictures on the US disc (5.049 to 6.099 s) and 62 on the European one (1.819 to 3.039 s).
+The time goes on by one field from picture to picture, none is missing, and each shows one readable number. On the US disc thin strokes of these digits are grey
+instead of white. The game draws them so: single fields of the software renderer, not mixed, have the same grey.
+
 ## 2026-12-25 · Speed on two and four slow cores, without a window
 
 Measured from 09:27 to 09:30 on an otherwise idle computer (load below 3 after the first run) with `tools/measure_race.py --quick`: the runner that the
