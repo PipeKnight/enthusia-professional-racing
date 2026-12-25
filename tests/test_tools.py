@@ -156,6 +156,19 @@ class Player(unittest.TestCase):
         self.assertEqual(version(package.NEXT).stdout.strip(), package.NEXT)
         self.assertNotEqual(version("9.9.9").returncode, 0)
 
+    def test_the_package_takes_what_patches_add(self):
+        import package
+        with tempfile.TemporaryDirectory() as folder:
+            source, patch = Path(folder) / "native", Path(folder) / "new.patch"
+            (source / "runtime").mkdir(parents=True)
+            for name, content in (("CMakeLists.txt", ""), ("LICENSE", ""), ("runtime/a.cpp", '#include "b.h"\n#include "far.h"\n'), ("runtime/b.h", ""), ("runtime/notes.txt", "")):
+                (source / name).write_text(content)
+            with self.assertRaisesRegex(RuntimeError, "runtime/b.h"):
+                package.runtime_files(source, [])
+            patch.write_text("--- /dev/null\n+++ b/runtime/b.h\n@@ -0,0 +1 @@\n+\n")
+            names = [f.relative_to(source).as_posix() for f in package.runtime_files(source, [patch])]
+            self.assertEqual(names, ["CMakeLists.txt", "LICENSE", "runtime/a.cpp", "runtime/b.h"])
+
 
 if __name__ == "__main__":
     unittest.main()

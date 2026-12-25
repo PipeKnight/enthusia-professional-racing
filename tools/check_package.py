@@ -70,8 +70,10 @@ def main():
         if not built or not loaded or int(loaded[1]) != built or "new vector programs compiled" in logs["window again"]:
             raise SystemExit(f"Vector programs were not reused:\n{logs['window again'][-4000:]}")
         print(f"Package: runner built and run at 50 Hz and in a window; {built} vector programs compiled once and reused")
-        subprocess.run(["cmake", "--build", work / "build", "-j", str(args.jobs), "--target", "ps2padtest", "ps2fieldmotiontest"], check=True)
-        subprocess.run([work / ("build/ps2fieldmotiontest" + desktop.EXE)], cwd=work, check=True, timeout=120)
+        tests = ("ps2fieldmotiontest", "ps2startsdltest", "ps2frameclocktest")
+        subprocess.run(["cmake", "--build", work / "build", "-j", str(args.jobs), "--target", "ps2padtest", *tests], check=True)
+        for test in tests:
+            subprocess.run([work / ("build/" + test + desktop.EXE)], cwd=work, check=True, timeout=120)
         # Each layout as it is, then this game's own settings. The wheel test expects plain pedals; the pedal ranges have their own test.
         for layout, extra in (("classic", {}), ("racing-triggers", {}), ("wheel", {}),
                               ("racing-triggers", {"PS2_PAD_PEDAL_RANGE": controls.PEDAL_RANGE}), ("wheel", {"PS2_PAD_WHEEL_CURVE": controls.WHEEL_CURVE})):

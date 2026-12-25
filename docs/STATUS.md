@@ -546,7 +546,7 @@ stand-in for a weak processor, with Vulkan on an RTX 4000 SFF Ada. Pictures per 
   cores the means differed by 1.2 % at most, the slowest 5 % by 1.4 %.
 - **Correction, same day:** these runs had no window, and that is not how the game runs for players. Without a window the emulation, the vector units and the
   drawing share one thread, and every picture is copied back from the card. In a window they have a thread each and nothing is copied back. So the table does not
-  show what more cores, 2x or the low-spec setting change for players, and the figures cannot be compared with other computers. A measurement in a window follows.
+  show what more cores, 2x or the low-spec setting change for players, and the figures cannot be compared with other computers. The measurement in a window stands below.
 - Not covered: a slow graphics card, showing the picture on a screen, sound, other courses, and `field-motion.patch`, which came later.
 
 ## 2026-12-25 · Full screen
@@ -558,3 +558,67 @@ there and back; X11, the game and the picture agree on the size each time. On a 
 switched off (`PS2_FULLSCREEN_GUARD=0`) it finds the fault. The game itself, started in full screen in a race without a window manager and switched
 twice with F11, shows the whole picture each time (Vulkan, WebGPU window). The Windows files, set up and started in full screen under Wine 9 with the
 software renderer, use SDL's own full screen as before.
+
+## 2026-12-25 · Release 0.1.1
+
+Version 0.1.1 was built by the [workflow](../.github/workflows/packages.yml) from commit f9e64d9 and published on 25 December 2026. Before that the finished
+AppImage was checked on Linux the way a player uses it: a home folder of its own, `--disc` and nothing else. Software renderer, virtual screen, full screen.
+
+| | US disc, new | European disc, new | Update over 0.1.0 |
+| --- | --- | --- | --- |
+| Setup, 54 vector programs | under 11 minutes | 17 minutes | runs by itself and replaces the former build |
+| Start | 1,500 frames | 1,900 frames | 1,500 frames |
+| Saved career | read from the card | read from the card | read from the card |
+| Memory card afterwards | unchanged | unchanged | unchanged, and the changed `keys.ini` too |
+
+The computer was busy, so the times are no measurement. Nothing had to be compiled during the starts. The European disc asks for the driving assist after
+loading a save; the game does that itself. The home folder takes 362 to 364 MB.
+
+Not tested with the finished files: a graphics card, Windows and macOS with a disc, the start through RecompLauncher, and playing by hand.
+
+## 2026-12-25 · Start without a sound system (for 0.1.2)
+
+With a sound driver that SDL does not know, the runner of 0.1.1 ended at once ("Audio target ... not available"). With `sound-driver.patch` from our
+Battle Gear 3 port it says so in the log and plays on without sound: 400 frames to the end, as with a silent driver. `silent-clock.patch` from there keeps
+the right pace without sound. Its test, which needs no game, holds 60 pictures a second with exact, early and late waits. Not measured in this game.
+The package check builds and runs both tests. The packer now takes every file that a patch adds and stops if an included one is missing (from our Racing Battle port).
+
+## 2026-12-25 · Speed in a window, 1x to 4x on two, four and eight slow cores
+
+This replaces the measurement without a window above. Taken from 15:16 to 15:18 on an otherwise idle computer (load about 3) with `tools/measure_race.py --quick --window 64x48`:
+the runner of 0.1.1 (AVX2, commit 0e98745, `c2dce5f1`), the way the picture takes for players, no speed limit. Rev City from the start camera into the race, six cars, the
+same 600 pictures in every run. E-cores at 3.5 GHz stand in for a weak processor; Vulkan on an RTX 4000 SFF Ada. Pictures per second; the game needs 60.
+
+| Resolution | Cores | Mean | Slowest 5 % | Slowest 1 % | Longest | Later than 16.7 ms |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1x | two | 120.8 | 77.9 | 63.9 | 17.9 ms | 3 of 600 |
+| 1x | four | 196.6 | 178.9 | 161.1 | 8.8 ms | 0 |
+| 1x | eight | 207.8 | 189.3 | 187.5 | 6.8 ms | 0 |
+| 2x | two | 108.7 | 71.2 | 60.6 | 20.7 ms | 3 of 600 |
+| 2x | four | 172.1 | 147.2 | 115.8 | 11.2 ms | 0 |
+| 2x | eight | 177.2 | 161.5 | 119.2 | 9.2 ms | 0 |
+| 3x | two | 91.5 | 63.6 | 56.5 | 22.0 ms | 14 of 600 |
+| 3x | four | 120.9 | 106.7 | 76.7 | 13.2 ms | 0 |
+| 3x | eight | 122.0 | 112.8 | 94.1 | 11.8 ms | 0 |
+| 4x | two | 73.1 | 54.2 | 47.7 | 26.9 ms | 80 of 600 |
+| 4x | four | 87.5 | 74.1 | 64.8 | 19.2 ms | 1 of 600 |
+| 4x | eight | 89.1 | 82.6 | 73.7 | 15.4 ms | 0 |
+
+- **Four such cores hold 60 at every resolution up to 4x, two up to 2x** in this scene, with a card like this one.
+- On two cores the processor is the limit: the five busiest threads need 16 ms of processor time for a picture at 1x and 26 ms at 4x, and two cores share that. From two to
+  four cores the rate rises by 63 % at 1x and by 20 % at 4x. More than four cores bring little.
+- With four cores or more, the thread that hands the work to the card is the busiest from 2x on (5.5 ms at 2x, 11 ms at 4x). Its time follows that of the card, so
+  part of it may be waiting. This measurement cannot tell the two apart.
+
+The time that the card itself works on a picture of the race, all its steps added up, 200 pictures without a window. The program waits for the card after every step
+here, so the card lowers its clock at times. The last column takes that out: time multiplied by the clock, for a steady 1560 MHz. That is a rough estimate.
+
+| Resolution | Middle | Slowest 5 % | Clock, middle (range) | At 1560 MHz |
+| --- | --- | --- | --- | --- |
+| 1x | 4.6 ms | 8.2 ms | 1560 MHz (870 to 1560) | 4.6 ms |
+| 2x | 5.8 ms | 9.4 ms | 1560 MHz (960 to 2265) | 5.8 ms |
+| 3x | 9.8 ms | 12.3 ms | 1230 MHz (1020 to 1620) | 7.7 ms |
+| 4x | 10.5 ms | 14.0 ms | 1515 MHz (1185 to 2265) | 10.2 ms |
+| 4x, window of 1920x1080 | 11.0 ms | 11.5 ms | 1560 MHz (steady) | 11.0 ms, 0.5 of it for putting the picture into the window |
+
+Not covered: weak graphics cards, other drivers and Windows, SSE2, the European disc, other courses and whole races, sound, and a real screen. One run for each figure.

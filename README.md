@@ -16,7 +16,8 @@ Everything was tested with programs that press the buttons, on Linux and without
 | --- | --- |
 | Seen working | One lap on each of the six courses that are open at first, a career race won, saved and still there after a restart, the first two stages of Driving Revolution |
 | European disc | Menus in English, one lap of Rev City to the result table, a career saved and loaded after a restart. The other languages and courses were not tried |
-| Setup | From the Linux AppImage of 0.1.0 with the US disc, and a start with each setting for RecompLauncher. For 0.1.1 the same setup tool with both discs |
+| Setup | From the Linux AppImage of 0.1.1 with each of the two discs, and as an update over 0.1.0 with memory card and keys kept. A start with each setting for RecompLauncher (0.1.0) |
+| Speed | Measured at the start of a race with six cars, on Linux with a fast graphics card (RTX 4000 SFF Ada): four slow processor cores (E-cores at 3.5 GHz) hold 60 pictures a second up to 4x, two up to 2x. Weak graphics cards were not measured |
 | Not tested by hand | Screen, sound from speakers, real controllers and wheels |
 | Not tested on a real computer with a disc | Windows and macOS. The Windows files set the game up and start it under Wine on Linux; the launcher window itself did not run there. The macOS package is only built, and tested with a made-up program |
 | Not seen | The courses that are locked at first, later parts of the career, Driving Revolution from stage 3 on |
