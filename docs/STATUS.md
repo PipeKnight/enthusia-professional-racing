@@ -637,3 +637,23 @@ have lost 250 ms, or several within about a second 500 ms. One short pause of th
 - 158 pictures of five courses at 1x and at 2x are the same as with the form before. That runner also had other new drawing patches, which are not in this version yet.
 - The real fault has not shown up in this game. In my [Battle Gear 3](https://github.com/PipeKnight/battle-gear-3) port, 15 of 50 starts were slow with the new form, and all
   15 changed over. Whether the speed after a change is as good as in a healthy start is still open.
+
+## 2026-12-25 · Triangle strips in blocks: tested and left out
+
+My ports of WRC 3, WRC 4 and The Fast and the Furious set up triangle strips in blocks, eight triangles at a time (`strip-blocks.patch`, with `setup-pixels.patch` and
+`draw-shortcuts.patch` before it). I tested it here on top of the patches in this version and left it out.
+
+**Pictures.** The first form drew the blur at the left edge of the picture differently at 2x: 39 of 158 pictures of five courses. It asked whether the game had drawn a texture
+itself before it sent off the shapes that drew it. With the order corrected none of the 158 differ, at 1x or at 2x. A test without game data (`ps2striporder`, in the corrected
+patch) fails with the old order and passes with the new one, at 1x to 4x. Not looked at: 3x and 4x with pictures of the game, and menus.
+
+**Speed.** Two slow cores, a busy computer, 500 pictures of the Rev City start, four runs with the blocks and four without:
+
+| Drawing thread | 1x | 2x |
+| --- | --- | --- |
+| Instructions, for one of the emulation thread | 0.650 to 0.464 | 0.825 to 0.577 |
+| Cycles, for one of the emulation thread | 0.448 to 0.418 (-7 %) | 0.564 to 0.508 (-10 %) |
+| Estimate for the five busiest threads together | about -1 % | about -2 % |
+
+**Why it stays out.** The drawing thread is not the busiest one in this game, so nobody would notice the gain, and a large patch can bring new faults. It is worth another look only
+if the drawing thread becomes the limit, for example after the emulation thread gets faster.
