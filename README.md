@@ -3,8 +3,7 @@
 An independent port of Enthusia Professional Racing (Konami, 2005) for PlayStation 2. It compiles the game on your computer from your
 own disc and runs it in a window. It works with the US disc `SLUS-20967` (version 1.01) only.
 
-Files are on the [Releases](https://github.com/PipeKnight/enthusia-professional-racing/releases) page from v0.1.0 on. If that page is empty, the first
-version is not out yet. **Nobody has played the port by hand yet**; the table below says what was tested and how.
+Finished versions are on the [Releases](https://github.com/PipeKnight/enthusia-professional-racing/releases) page. **Nobody has played the port by hand yet**; the table below says what was tested and how.
 
 No game data is included. You need an image of your own disc: `.iso`, or `.bin` with raw sectors.
 

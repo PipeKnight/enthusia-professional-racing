@@ -21,5 +21,5 @@ Nothing here is accepted until STATUS.md links a capture, log or test for it.
 | Sound: music, engine, menu | present in the sound chip output; device playback open |
 | GPU renderer against the software reference | sampled in menus, preview and five courses; edge pixels differ, see STATUS.md |
 | Real-time speed (needs an exclusive measurement window) | open |
-| Windows, Linux and macOS packages | Linux AppImage: setup from the disc and a start with every launcher setting; Windows and macOS with a disc open |
+| Windows, Linux and macOS packages | 0.1.0 released. Linux AppImage: setup from the disc and a start with every launcher setting; Windows and macOS with a disc open |
 | RecompLauncher | the profile's own commands work with the AppImage; not tried in the launcher |

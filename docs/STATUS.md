@@ -472,3 +472,17 @@ outside a rectangle (x 26.9 to 621.3, y 22.1 to 441 in the frame looked at) and 
 moves with the driving. The software renderer and the graphics card show the same. Not compared with a console.
 
 All test runs now use a fixed clock (`--rtc 17000`).
+
+## 2026-12-25 · Release 0.1.0
+
+Version 0.1.0 was built by the [workflow](../.github/workflows/packages.yml) from commit b892cbf and published on 25 December 2026. Before that the final files
+were checked on Linux:
+
+- All checksums match. The AppImage, the tarball and the Windows program hold the files of the commit, the runtime with all its patches, and
+  the same launcher profile. For macOS only checksum and profile were compared.
+- The AppImage refused a wrong file, set the game up from the disc in under ten minutes on a busy server and started with every choice of the launcher
+  profile (software renderer, no real screen). Its generated code is the same as in the tests above.
+- With the runner that this setup built, the Tsukuba lap from power-on gave the 96 captures of its reference, and the saved career was still there after a restart.
+
+Not tested when it was published: the package in a window on a graphics card, any Windows or macOS setup with a disc, the start through
+RecompLauncher, and playing by hand.
