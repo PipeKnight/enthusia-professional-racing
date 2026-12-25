@@ -50,7 +50,7 @@ def main():
         presses += [line.split("#")[0].strip() for line in args.route.read_text().splitlines()
                     if line.split("#")[0].strip()]
     command = [work / args.build / "ps2run", program, "--disc", args.disc.resolve(strict=True), video_mode(program),
-               "--game-dir", out, "--quick-dir", out, "--no-record", "--frames", str(args.frames),
+               "--game-dir", out, "--quick-dir", out, "--no-record", "--rtc", "17000", "--frames", str(args.frames),
                "--frame-every", str(args.every), "--frames-dir", out, "--misses", out / "misses.txt"]
     for press in presses:
         command += ["--press", press]

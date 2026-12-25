@@ -433,4 +433,42 @@ images with raw sectors and no longer fetch the entry-point scanner; its 16 addr
 makes the list). Commands in older sections use the former tools.
 
 The setup plays `tests/prepare.route`, the start of a race in Rev City, without a window, a memory card or a graphics card, so that the vector
-programs are compiled before the player needs them. The tests without game data pass. A setup from a real disc is still being tested.
+programs are compiled before the player needs them. The tests without game data pass.
+
+**Setup from the disc.** The Linux AppImage was used the way RecompLauncher does it (`tools/check_profile.py`): it refused a wrong file, built
+the game from the disc image, prepared 49 vector programs and started the game with every choice of the launcher profile. That took eight and a
+half minutes on a busy server and 350 MB. The generated code is the same as that of the former tools. These starts used the software renderer
+and no real screen, so they say nothing about how a choice looks.
+
+**What the setup built, in use.** With its runner and only its 49 programs, all five laps from power-on match their references, and the first stage
+of Driving Revolution ends with the same result as before: S, 10,200 points. The setup lacks 4 programs for Marco Strada, 1 each for Tsukuba and
+Mystic Caveway and none for the other two courses and the challenge. Those are compiled while the game runs.
+
+    python3 tools/check_laps.py DISC.iso --work SETUP_COPY   # a folder with build, game and vu (renamed to vu-tests) of a setup
+
+## 2026-12-25 · Career race in one run, fields and slow uploads
+
+**Career.** The race of `tests/career-win.route` now ran from power-on to the save in one process, 38,600 frames, with recorded pad input alone:
+1st of 2, best lap 1:39.905, 12 points, rank 993, saved. A new process with only the saved card shows CONTINUE and the same history. No
+dispatch misses; `mcformat.py check` finds no errors. The runner had all patches except the two below, which do not touch the game's logic.
+
+    python3 tools/probe.py DISC.iso win --card CARD.ps2 --route tests/career-win.route --inputs tests/career-win.inputs --frames 38600 --every 50
+    python3 tools/probe.py DISC.iso after --card local/probes/win/card.ps2 --press 1300:cross:6 --press 1500:cross:6 --press 2060:cross:6 \
+        --press 2260:cross:6 --frames 3600 --every 50
+
+**Text on two fields.** The game draws 448 lines and shows the even ones in one field and the odd ones in the next. A TV puts them between each
+other; the window mixed both at the same height, which blurs text and thin lines. `field-lines.patch` from our Battle Gear 3 port puts the odd field half a
+line lower, and `tools/desktop.py` switches it on (`PS2_FIELD_LINES=1`). Pictures of the window from the history page of the career, enlarged and looked at: at 1x the letters
+fell apart into double lines and are whole now; at 4x, where each field holds every line, the vertical edges in the text area are a third sharper
+(mean squared step from row to row 58.6 instead of 44.7). Moving the wrong field would blur them. There is no automatic test. Things that move fast have double edges, as before.
+Captures made with `--frames-dir` hold one field and do not change.
+
+**Slow uploads.** `host-uploads.patch` from our Racing Battle port sends the data through ordinary memory when the graphics driver copies it far too
+slowly (Linux, Vulkan). In 2,400 frames of the Rev City race at 4x, all 41 captures are the same with the normal setting, with the change forced
+at the 20th large upload (2,384 of 2,404 uploads then took the other way), from the start (all 2,404), and switched off. I have not seen the real fault in this game.
+
+**Frame in the driving view.** While the car moves, a lighter rectangle lies in a darker, hazy edge. The game draws it: after the scene it darkens everything
+outside a rectangle (x 26.9 to 621.3, y 22.1 to 441 in the frame looked at) and adds an edge that fades over 6 pixels. The rectangle is absent on the starting grid and
+moves with the driving. The software renderer and the graphics card show the same. Not compared with a console.
+
+All test runs now use a fixed clock (`--rtc 17000`).

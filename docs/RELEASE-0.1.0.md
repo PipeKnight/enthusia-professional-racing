@@ -8,7 +8,7 @@ A test program pressed the buttons, on Linux and without a screen. **Nobody has 
 - **Linux x64:** run the AppImage, or extract the tarball and run `Enthusia/AppRun`.
 - **Apple Silicon, macOS 15+:** open the DMG and copy Enthusia to Applications. The ZIP contains the same app and the RecompLauncher profile. The app is ad-hoc signed.
 
-Linux and macOS need [build tools](https://github.com/PipeKnight/enthusia-professional-racing/blob/v0.1.0/README.md#download-and-play). Windows downloads its tools on first use. Setup compiles the game on your computer and prepares the first race. This can take tens of minutes. Keep the disc image available for play.
+Linux and macOS need [build tools](https://github.com/PipeKnight/enthusia-professional-racing/blob/v0.1.0/README.md#download-and-play). Windows downloads its tools on first use. Setup compiles the game on your computer and prepares the first race. That took under ten minutes in my test and can take longer on a slower computer. It needs about 350 MB, on Windows about 1 GB more for the tools. Keep the disc image available for play.
 
 ### Driving
 
@@ -17,6 +17,7 @@ Linux and macOS need [build tools](https://github.com/PipeKnight/enthusia-profes
 | Accelerate, confirm | Space | Cross |
 | Brake | B | Square |
 | Steer | A and D | left stick |
+| Menus | arrow keys | D-pad |
 | Start | Escape | Start |
 | Quick menu | F1 | Select and Start together |
 
@@ -29,14 +30,16 @@ For analog triggers, launch with `--controls racing-triggers`: right trigger for
 - The first two stages of Driving Revolution.
 - The racing trigger and wheel layouts, with virtual controllers.
 
-The packages for all three systems are built and checked on GitHub's machines without game data.
+The packages for all three systems are built and checked on GitHub's machines without game data. On Linux I also set the game up from a disc image with the AppImage and started it with every setting that the RecompLauncher profile offers.
 
 ### Known limits
 
 - Not tested by hand: the picture on a real screen, sound from speakers, real controllers and wheels.
-- Not tested with a disc: a real Windows PC and a Mac. Starting the game through RecompLauncher is untested too.
+- Not tested with a disc: Windows and macOS. There the packages were only built, and tested with a made-up program. Starting the game through RecompLauncher is untested too.
 - Not seen: the courses that are locked at first, later parts of Enthusia Life, Driving Revolution from stage 3 on, two players.
 - Force feedback is off.
+- While you drive, the edge of the picture is darker and hazy, and this frame moves with the car. The game draws that itself; it is not a fault of the port.
+- Things that move fast can have double edges, because the window mixes two pictures like the game's TV output.
 - A course, car or mode I have not tried can stutter on first use while something new is compiled. Try 1x resolution if the game is slow.
 
 If something is wrong, please [open an issue](https://github.com/PipeKnight/enthusia-professional-racing/issues) with your system, your graphics card and the newest file from the `logs` folder. Please do not post disc data.

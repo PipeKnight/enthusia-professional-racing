@@ -22,7 +22,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("disc", type=Path)
     parser.add_argument("--only", choices=LAPS, action="append")
-    parser.add_argument("--build", default="build", help="folder of the runner under local")
+    parser.add_argument("--work", type=Path, default=ROOT / "local", help="folder with the runner, its game folder and the output")
+    parser.add_argument("--build", default="build", help="folder of the runner under --work")
     parser.add_argument("--prefix", default="replay-", help="start of the output folder names under local/probes")
     args = parser.parse_args()
     menus = [line for line in lines("rev-city-menus.route") if int(line.split(":")[0]) <= 3700]
@@ -30,7 +31,7 @@ def main():
     for name in args.only or LAPS:
         rights, frames = LAPS[name]
         presses = menus + lines("courses.route") + [f"{4916 + 18 * i}:right:5" for i in range(1, rights)]
-        command = [sys.executable, "-B", ROOT / "tools/probe.py", args.disc, args.prefix + name, "--build", args.build, "--frames", frames, "--every", 150,
+        command = [sys.executable, "-B", ROOT / "tools/probe.py", args.disc, args.prefix + name, "--work", args.work, "--build", args.build, "--frames", frames, "--every", 150,
                    "--env", "PS2_TEST_DRAW_EVERY=150", "--inputs", TESTS / f"{name}.inputs"]
         for press in presses:
             command += ["--press", press]

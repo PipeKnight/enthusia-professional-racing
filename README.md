@@ -3,7 +3,8 @@
 An independent port of Enthusia Professional Racing (Konami, 2005) for PlayStation 2. It compiles the game on your computer from your
 own disc and runs it in a window. It works with the US disc `SLUS-20967` (version 1.01) only.
 
-**There is no download yet, and nobody has played the port by hand.** The table says what was tested and how.
+Files are on the [Releases](https://github.com/PipeKnight/enthusia-professional-racing/releases) page from v0.1.0 on. If that page is empty, the first
+version is not out yet. **Nobody has played the port by hand yet**; the table below says what was tested and how.
 
 No game data is included. You need an image of your own disc: `.iso`, or `.bin` with raw sectors.
 
@@ -13,9 +14,10 @@ Everything was tested with programs that press the buttons, on Linux and without
 
 | | |
 | --- | --- |
-| Seen working | One lap on each of the six courses that are open at first, a career race won and saved, the first two stages of Driving Revolution |
+| Seen working | One lap on each of the six courses that are open at first, a career race won, saved and still there after a restart, the first two stages of Driving Revolution |
+| Setup | From the Linux AppImage with a real disc image, and a start with each setting for RecompLauncher |
 | Not tested by hand | Screen, sound from speakers, real controllers and wheels |
-| Not tested with a disc | A real Windows PC and a Mac |
+| Not tested with a disc | Windows and macOS. There the packages are only built, and tested with a made-up program |
 | Not seen | The courses that are locked at first, later parts of the career, Driving Revolution from stage 3 on |
 
 [Status](docs/STATUS.md) names the evidence, [acceptance](docs/ACCEPTANCE.md) what is open, and [launcher features](docs/LAUNCHER.md) what
@@ -23,15 +25,14 @@ the RecompLauncher profile covers.
 
 ## Download and play
 
-These files will be on the Releases page from version 0.1.0 on.
-
 | System | File | Needed first |
 | --- | --- | --- |
 | Windows x64 | `Enthusia-Windows-x64.exe`, or `Enthusia-Easy-Setup-Windows-x64.zip` for RecompLauncher | nothing; the first start downloads the build tools |
 | Linux x64 | `Enthusia-Linux-x64.AppImage` or `.tar.gz` | Python 3.10+, Clang, CMake, Ninja, curl, SDL2 development files |
 | macOS 15 or later, Apple Silicon | `Enthusia-macOS-arm64.dmg`, or the `.zip` for RecompLauncher | the same, for example `brew install cmake ninja sdl2` and Xcode's command line tools |
 
-Start it and choose your disc image. The first start builds the game, later starts go straight to it. Memory card, keys, quick saves and
+Start it and choose your disc image. The first start builds the game, which took under ten minutes in my test and needs about 350 MB, on
+Windows about 1 GB more for the tools. Later starts go straight to it. Memory card, keys, quick saves and
 logs are kept in the data folder: `%LOCALAPPDATA%\EnthusiaRecomp`, `~/.local/share/EnthusiaRecomp` or
 `~/Library/Application Support/EnthusiaRecomp`.
 
