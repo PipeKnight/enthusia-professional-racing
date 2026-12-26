@@ -782,3 +782,23 @@ Version 0.1.3 was built by the [workflow](../.github/workflows/packages.yml) fro
 
 The graphics card was hidden from the check, and the software renderer drew. Not tested with the finished files: a setup in an empty folder, the European disc beyond the start of its setup, a graphics card, writing a save,
 the EXE's window and its download of the build tools, a real Windows PC, macOS and SteamOS, the start through RecompLauncher, and playing by hand.
+
+## 2026-12-26 · Folder names and the copy of the memory card (for 0.1.4)
+
+**Folder names.** With 0.1.3 the setup on Linux can fail if the data folder's path has brackets, an apostrophe, `&`, a colon or a comma in it. `patches/any-folder.patch` protects the paths in the runtime's own build steps,
+and `tools/linux_tools.py` puts the fetched tools into `~/.local/share/game-build-tools` for such folders. Both are unchanged from my [Initial D: Special Stage](https://github.com/PipeKnight/initial-d-special-stage) port
+(commits 09b598f and c631619). The package made from this source set the game up from the US disc in a folder named `Enthusia: (SD card) & [2], it's mine`, with only the programs that SteamOS has and the network blocked;
+the tools came from a copy. The setup finished with 54 vector programs, used no header file of the test computer, and the game then ran 1,500 frames in a window and loaded a saved career. Vulkan ran on the processor.
+Not tried: such a folder with the system's own tools, and with `#` in its name, which CMake 3.28 does not accept. A `;` is not possible with CMake.
+
+**Memory card.** `ps2-native-recomp-z-card-write.patch` has the newer form from my [WRC: Rally Evolved](https://github.com/PipeKnight/wrc-rally-evolved) port (commit fb5f1d4). It copies the 8 MB card in 32 parts over quiet frames
+instead of all at once. That port's test of the writer (interrupted saves, a slow disk, failed writes, ending the game) passes with this source. In the running game, stage 2 of Driving Revolution was driven from power-on with
+`tests/challenge-2.route` and `tests/challenge-2.inputs` and then saved, once with the sources of 0.1.3 and once with the new form:
+
+| Game ended at frame | Card file, old and new form |
+| --- | --- |
+| 7,450 and 7,500, before anything is written | the same, unchanged |
+| 7,560 and 7,650, while the game says "Now saving" | the same |
+| 8,200, after "Save successful" | the same, and `mcformat.py check` finds no errors |
+
+All 164 pictures of both drives are the same too. With the software renderer and without real-time pacing, so this says nothing about the length of the hitch. The European disc was not tried.

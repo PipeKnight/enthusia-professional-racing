@@ -35,8 +35,9 @@ the RecompLauncher profile covers.
 
 Start it and choose your disc image. The first start builds the game, which took between 12 and 22 minutes in my tests on a busy computer
 and needs about 390 MB, on Windows about 1 GB more for the tools. A Linux system without Clang, CMake, Ninja and the SDL2 development files,
-such as SteamOS, downloads 320 MB of build tools into the data folder; they take 1.5 GB there and change nothing in the system. If something
-fails, the newest file in the folder `logs` says why. Later starts go straight to the game. Changing to the other edition builds it again. Memory card, keys, quick saves and
+such as SteamOS, downloads 320 MB of build tools into the data folder; they take 1.5 GB there and change nothing in the system. If the data
+folder's path has characters such as `:` `,` `[` in it, the tools go to `~/.local/share/game-build-tools` instead, because CMake cannot work
+from such a place. If something fails, the newest file in the folder `logs` says why. Later starts go straight to the game. Changing to the other edition builds it again. Memory card, keys, quick saves and
 logs are kept in the data folder: `%LOCALAPPDATA%\EnthusiaRecomp`, `~/.local/share/EnthusiaRecomp` or
 `~/Library/Application Support/EnthusiaRecomp`.
 
