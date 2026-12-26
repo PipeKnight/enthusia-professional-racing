@@ -1,5 +1,19 @@
 # Enthusia Professional Racing Recomp
 
+## Building with ps2nr
+
+This checkout uses [PipeKnight/ps2nr](https://github.com/PipeKnight/ps2nr)
+at `e5728d994ca47bf59c842d82a982723facb08b56`. Clone it beside this repository or set
+`PIPEKNIGHT_PS2_SOURCE` to the checkout. Setup exports the game profile and verifies its
+SHA-256 offline. `patches/` records the original changes; the ps2nr profile replaces
+that patch series. The migration is still undergoing gameplay and platform checks.
+The release information below describes the earlier public builds.
+The Packages workflow builds on relevant pushes to `main`. To prepare a release,
+run it on `main` with the version in `tools/package.py`. Select **publish** only
+to create the GitHub Release after verification. Credit to PipeKnight, Samir Nuri and exoteric33
+for the MIT runtime and adaptations (see `LICENSE` and `patches/LICENSE`).
+
+
 An independent port of Enthusia Professional Racing (Konami, 2005) for PlayStation 2. It compiles the game on your computer from your
 own disc and runs it in a window. It works with the US disc `SLUS-20967` and the European disc
 `SLES-53125`, both in version 1.01 of the game. The current version of the port is [0.1.3](docs/RELEASE-0.1.3.md).
@@ -62,8 +76,8 @@ captures stay under `local/`, outside Git.
 
 ## Credits
 
-The runtime and translator are [ps2-native-recomp](https://github.com/exoteric33/ps2-native-recomp)
-(MIT) by exoteric33 at a pinned revision, with the changes in [patches/](patches/order.txt), most of them shared with our
+The [ps2nr](https://github.com/PipeKnight/ps2nr) runtime and translator adapt ps2-native-recomp
+(MIT) by exoteric33 and the changes in [patches/](patches/order.txt), most of them shared with our
 other PlayStation 2 projects. The `upstream-*.patch` files bring in later MIT commits by ripsnort, exoteric33, Stilgear and
 AsuraSerph; each file names its commits. The list of entry points
 in `tools/entries.txt` was made with the scanner of [gt4-staticrecomp](https://github.com/AlexWooz/gt4-staticrecomp).
