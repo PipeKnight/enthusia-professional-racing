@@ -42,6 +42,8 @@ logs are kept in the data folder: `%LOCALAPPDATA%\EnthusiaRecomp`, `~/.local/sha
 `~/Library/Application Support/EnthusiaRecomp`.
 
 - **F1**, or Select and Start together, opens the menu: quick saves, picture, resolution, keys, quit.
+- A controller that is not known by its model joins when you press a button on it (from 0.1.4). If its buttons are in the wrong places, F1, Change keys
+  swaps them. If a pad has an X-input mode, that one is always known.
 - `--controls racing-triggers` puts accelerator and brake on the triggers and leaves the buttons free.
 - `--controls wheel` is for a steering wheel.
 - `--help` lists every option.

@@ -803,3 +803,11 @@ instead of all at once. That port's test of the writer (interrupted saves, a slo
 | 8,200, after "Save successful" | the same, and `mcformat.py check` finds no errors |
 
 All 164 pictures of both drives are the same too. With the software renderer and without real-time pacing, so this says nothing about the length of the hitch. The European disc was not tried.
+
+**Controllers** (for 0.1.4). Two patches from my other ports. `pad-layout.patch` is unchanged from [Initial D: Special Stage](https://github.com/PipeKnight/initial-d-special-stage) (commit c4c85e4): a controller that SDL has no
+layout for joins at its first button, with the usual layout for its shape. `pad-ports.patch` comes from [Rumble Racing](https://github.com/PipeKnight/rumble-racing) (commit a50c700) with the positions fitted to the sources here; every
+line it adds or removes is the same. A lost controller comes back to its own player, the game sees an empty port 1 for 30 frames, and F1, Change keys, Gamepad buttons can swap the players.
+`ps2padtest` passes with 180 checks in the classic layout, 182 with racing triggers, 24 with a wheel, 31 for this game's pedal ranges and 24 for its wheel curve.
+
+In the running game (US disc, start in Rev City, software renderer, a virtual controller), the controller was pulled out just after the start, once for 400 frames and once for 10. This game does not pause then: the race goes on and the
+car rolls without throttle. After the controller is back, Start opens the pause menu, it closes again, and the car accelerates as usual. Not tried: real controllers, the second player, and the European disc.
