@@ -769,4 +769,16 @@ For systems without SDL2 it also ran 600 frames with the one from the set. The p
 
 The setup now writes a log to the folder `logs`, compiles fewer files at once when memory is short, and offers a file dialog and error messages on KDE too. A `.chd` file got the message that it has to be converted;
 the dialog itself was a stand-in. Not tested: a real SteamOS, its Gaming Mode, a Radeon card, the download in this project (Initial D's port has tested it), the European disc with the fetched tools,
-and a data folder with brackets, a colon or a comma in its name, which can fail with the fetched tools.
+and a data folder with brackets, a colon or a comma in its path, which can fail with the fetched tools. Round brackets, an apostrophe or `&` in the path stop the build with any tools.
+
+## 2026-12-26 · Release 0.1.3
+
+Version 0.1.3 was built by the [workflow](../.github/workflows/packages.yml) from commit 85dd4f2 and published on 26 December 2026. The finished files were checked before that:
+
+- **All six files** fit their checksums and hold the same runtime sources and tools on all three systems.
+- **The EXE under Wine**, with Wine's own .NET: it accepts both real discs and begins both setups, until the compiler runs. It refuses another game's disc by name, and a file that is no disc.
+- **The AppImage as an update over 0.1.2**, with a saved career and a changed `keys.ini`: the setup ran by itself, 54 vector programs were ready, and the new build replaced the former one.
+  The game ran 1,500 frames in full screen on a virtual screen. The pictures show the logos, the traffic notice, "Load successful" and the dark beginning of the opening film. Card and keys stayed the same.
+
+The graphics card was hidden from the check, and the software renderer drew. Not tested with the finished files: a setup in an empty folder, the European disc beyond the start of its setup, a graphics card, writing a save,
+the EXE's window and its download of the build tools, a real Windows PC, macOS and SteamOS, the start through RecompLauncher, and playing by hand.

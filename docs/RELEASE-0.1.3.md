@@ -56,7 +56,7 @@ The packages for all three systems are built and checked on GitHub's machines wi
 
 - Not tested by hand: the picture on a real screen, sound from speakers, real controllers and wheels.
 - **A real SteamOS, its Gaming Mode and AMD Radeon cards are untested.** If it does not work for you there, please send me the newest file from the `logs` folder.
-- If your data folder has brackets, a colon or a comma in its name, the setup with the downloaded Linux tools can fail. The usual folder has none.
+- On Linux, the setup can fail if the path of your data folder contains brackets of any kind, an apostrophe, `&`, a colon or a comma. The usual folder has none.
 - Not tested on a real Windows computer or a Mac with a disc. Starting the game through RecompLauncher is untested too.
 - On the European disc I have not tried French, German, Italian and Spanish, the other five courses, a finished career race or Driving Revolution.
 - Not seen on either disc: the courses that are locked at first, later parts of Enthusia Life, Driving Revolution from stage 3 on, two players.
