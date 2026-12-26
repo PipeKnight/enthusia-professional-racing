@@ -8,8 +8,8 @@ import tempfile
 import zipfile
 
 GAME = "enthusia-professional-racing"
-REV = "ddd3c2110cc079006f69af309e74f1ad96fc8ba4"
-SHA256 = "a0c0b1211b7949bb6fed1a11bd38dc344f6b10306cc9a5d70e1f229379e36a80"
+REV = "6753caa7e348e86d3a47f1337602522bc476d17e"
+SHA256 = "9a37d2aabcc14aab19fc45cd032cf65927db609f5edc30ee0f9b11b0e0a863de"
 ROOT = Path(__file__).resolve().parents[1]
 NAME = f"ps2-native-recomp-{REV}"
 
