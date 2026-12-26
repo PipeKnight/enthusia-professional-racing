@@ -77,12 +77,13 @@ def main():
             subprocess.run([work / ("build/" + test + desktop.EXE)], cwd=work, check=True, timeout=120)
         # Each layout as it is, then this game's own settings. The wheel test expects plain pedals; the pedal ranges have their own test.
         for layout, extra in (("classic", {}), ("racing-triggers", {}), ("wheel", {}),
-                              ("racing-triggers", {"PS2_PAD_PEDAL_RANGE": controls.PEDAL_RANGE}), ("wheel", {"PS2_PAD_WHEEL_CURVE": controls.WHEEL_CURVE})):
+                              ("racing-triggers", {"PS2_PAD_PEDAL_RANGE": controls.PEDAL_RANGE}), ("wheel", {"PS2_PAD_WHEEL_CURVE": controls.STICK_CURVE}),
+                              ("classic", {"PS2_PAD_STICK_CURVE": controls.STICK_CURVE})):
             test = subprocess.run([work / ("build/ps2padtest" + desktop.EXE)], cwd=work, timeout=120, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                   text=True, errors="replace", env=dict(env, PS2_PAD_PROFILE=layout, **extra))
             if test.returncode:
                 raise SystemExit(f"Controller test, {layout} {extra}: exit {test.returncode}\n{test.stdout[-3000:]}")
-        print("Package: controller tests passed for the classic, racing trigger and wheel layouts, this game's pedal ranges and its wheel curve")
+        print("Package: controller tests passed for the classic, racing trigger and wheel layouts, this game's pedal ranges, its wheel curve and the left stick setting")
 
 
 if __name__ == "__main__":

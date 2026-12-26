@@ -1,0 +1,475 @@
+A setting for the left stick of a controller in the quick menu (F1): original, small dead zone, direct
+
+Many PS2 games do nothing for the first quarter of the stick and raise the rest to a power. On a controller of today that feels like a hole in
+the middle. PS2_PAD_STICK_CURVE=<dead>,<power> tells the program what the game does to left and right: it ignores the first <dead> of 127 steps
+and raises the rest to <power>, the same two numbers as PS2_PAD_WHEEL_CURVE. Only then the quick menu has the line "Left stick" (host/stick_feel.hpp).
+The choice is used at once and kept in keys.ini (left_stick). The default passes the stick on unchanged. Keyboard, mouse, wheel layout, up and
+down and the right stick are never changed. Test: PS2_PAD_STICK_CURVE=34,2 ps2padtest, and with PS2_PAD_STICK_CURVE_BAD=1 and a wrong value.
+
+diff --git a/host/keymap.cpp b/host/keymap.cpp
+index f82200f..7e617a6 100644
+--- a/host/keymap.cpp
++++ b/host/keymap.cpp
+@@ -168,6 +168,13 @@ const char *sharp_2d_word(int sharp) {
+ 
+ std::string with_sharp_2d(const std::string &file_text, int sharp) { return with_line(file_text, "sharp2d", std::string("sharp_2d = ") + sharp_2d_word(sharp)); }
+ 
++const char *left_stick_word(int feel) {
++    static const char *const kWords[] = {"original", "small", "direct"};
++    return kWords[feel >= 0 && feel <= 2 ? feel : 0];
++}
++
++std::string with_left_stick(const std::string &file_text, int feel) { return with_line(file_text, "leftstick", std::string("left_stick = ") + left_stick_word(feel)); }
++
+ std::string with_headroom(const std::string &text, int db) {
+     return with_line(text, "mixheadroomdb", "mix_headroom_db = " + std::to_string(db));
+ }
+@@ -336,6 +343,15 @@ void parse(const std::string &text, Config &config, std::vector<std::string> &pr
+             else config.sharp_2d = found;
+             continue;
+         }
++        if (name == "leftstick") {
++            const std::string v = squash(value);
++            int found = -1;
++            for (int i = 0; i < 3; ++i)
++                if (v == left_stick_word(i)) found = i;
++            if (found < 0) bad("left_stick is original, small or direct, ignored");
++            else config.left_stick = found;
++            continue;
++        }
+         if (name == "pace") {
+             if (ps2::pace::parse(value)) config.pace = value;
+             else bad("pace is 30, 20, 15, 60 or off (30 copy for a game with one shown buffer), ignored");
+@@ -439,6 +455,9 @@ std::string default_file_text() {
+         "# before), sharp (the default: each texel keeps its colour, its edges stay smooth) or sharpest. Used when the game starts;\n"
+         "# the quick menu (F1) writes it here. PS2_SHARP_2D (0, 1, 2), when it is set, wins over this line.\n"
+         "# sharp_2d = sharp\n"
++        "\n# How a controller's left stick steers, in games whose own dead zone is known: original (the default), small (a small dead zone,\n"
++        "# then the game's own curve) or direct (in proportion to the stick). The quick menu (F1) writes it here.\n"
++        "# left_stick = original\n"
+         "\n# The picture pace, for a game that runs too fast because it moves on once per picture: 30 holds it to one new picture every\n"
+         "# second TV refresh, as a real PS2 shows it (20: every third). 60 or off turns it off, also for a game the program paces by\n"
+         "# itself. Used when the game starts. PS2_PACE, when it is set, wins over this line. When the log's last [pace] line says the game\n"
+diff --git a/host/keymap.hpp b/host/keymap.hpp
+index bebddbb..bffcf35 100644
+--- a/host/keymap.hpp
++++ b/host/keymap.hpp
+@@ -50,6 +50,7 @@ struct Config {
+     int scale = 0;             // the inner resolution (1 to 4 times the console's) used at the next start, 0 when the file has no 'scale' line
+     int headroom_db = 0;
+     int sharp_2d = -1;         // how upscaled 2D art is filtered (0 soft, 1 sharp, 2 sharpest) at the next start, -1 when the file has no line
++    int left_stick = -1;       // how a controller's left stick steers (host/stick_feel.hpp: 0 original, 1 small dead zone, 2 direct), -1 when the file has no line
+     std::string pace;          // the picture pace ('30', '60', 'off', ...; ps2/pace.hpp) used at the next start, "" when the file has no 'pace' line
+ };
+ 
+@@ -67,6 +68,9 @@ std::string with_scale(const std::string &file_text, int scale);
+ std::string with_headroom(const std::string &text, int db);
+ std::string with_sharp_2d(const std::string &file_text, int sharp);
+ const char *sharp_2d_word(int sharp);  // "soft", "sharp", "sharpest"
++// the same for the 'left_stick' line, used at once
++std::string with_left_stick(const std::string &file_text, int feel);
++const char *left_stick_word(int feel);  // "original", "small", "direct"
+ 
+ const char *action_name(int action);  // the word used in keys.ini
+ 
+diff --git a/host/pad_test.cpp b/host/pad_test.cpp
+index d6cb51f..d3a5d62 100644
+--- a/host/pad_test.cpp
++++ b/host/pad_test.cpp
+@@ -15,6 +15,8 @@
+ #include "ps2/os.hpp"
+ #include "wheel.hpp"
+ #include "pad_ports.hpp"
++#include "keymap.hpp"
++#include "stick_feel.hpp"
+ 
+ #include <algorithm>
+ #include <cmath>
+@@ -561,6 +563,80 @@ void test_unknown_pads(bool classic) {
+     unplug_unknown(phantom);
+ }
+ 
++// PS2_PAD_STICK_CURVE and the quick menu's "Left stick" (host/stick_feel.hpp): what a controller sends, and what the game makes of it.
++// PS2_PAD_STICK_CURVE_BAD=1: the window code has to refuse the value; then no choice changes the stick.
++int test_stick_feel() {
++    const bool bad = SDL_getenv("PS2_PAD_STICK_CURVE_BAD") != nullptr;
++    double dead = 0, power = 1;
++    std::sscanf(SDL_getenv("PS2_PAD_STICK_CURVE"), "%lf,%lf", &dead, &power);
++    plug(0), plug(1);
++    pump();
++    set_up_pad(0), set_up_pad(1);
++    check(stick_feel::game().known == !bad, "the game's two numbers are %s", bad ? "refused" : "read");
++    const auto sweep = [](int port) {
++        std::vector<int> bytes;
++        for (int raw = -32768; raw <= 32767; raw += 257) axis(port, SDL_CONTROLLER_AXIS_LEFTX, raw), bytes.push_back(poll_state(port)[7]);
++        axis(port, SDL_CONTROLLER_AXIS_LEFTX, 0);
++        return bytes;
++    };
++    stick_feel::feel = stick_feel::original;
++    const auto before = sweep(0);
++    check(before.front() == 0 && before.back() == 255, "original: the whole way, %d to %d", before.front(), before.back());
++    for (int how : {stick_feel::small_zone, stick_feel::direct}) {
++        stick_feel::feel = how;
++        const char *name = keymap::left_stick_word(how);
++        for (int port : {0, 1}) {
++            const auto now = sweep(port);
++            if (bad) {
++                check(now == before, "%s, port %d: nothing changes without the numbers", name, port + 1);
++                continue;
++            }
++            const double rest = how == stick_feel::direct ? 0.03 : 0.08;
++            double worst = 0;
++            int back = 0, centre = 0;
++            for (std::size_t i = 0; i < now.size(); ++i) {
++                const auto part = [](int x) { return std::abs(x - 128) / (x > 128 ? 127.0 : 128.0); };
++                const double way = std::max(0.0, (part(before[i]) - rest) / (1 - rest)), want = how == stick_feel::direct ? way : std::pow(way, power);
++                const double game = std::pow(std::max(0.0, part(now[i]) - dead / 127) / (1 - dead / 127), power);
++                worst = std::max(worst, std::abs(game - want));
++                if (i && now[i] < now[i - 1]) ++back;
++                if (way == 0 && now[i] != 128) ++centre;
++                if ((now[i] < 128) != (before[i] < 128) && now[i] != 128) ++back;
++            }
++            check(worst < 0.02, "%s, port %d: the car follows the stick, largest difference %.3f of full lock", name, port + 1, worst);
++            check(!back && !centre && now.front() == 0 && now.back() == 255, "%s, port %d: never goes back, rests at the centre, reaches both ends", name, port + 1);
++        }
++    }
++    stick_feel::feel = stick_feel::direct;
++    axis(0, SDL_CONTROLLER_AXIS_LEFTY, 12000), axis(0, SDL_CONTROLLER_AXIS_RIGHTX, 12000);
++    const auto others = poll_state(0);
++    stick_feel::feel = stick_feel::original;
++    const auto plain = poll_state(0);
++    check(others[8] == plain[8] && others[5] == plain[5] && others[7] == plain[7], "up and down and the right stick stay as they are: %d %d", others[8], others[5]);
++    axis(0, SDL_CONTROLLER_AXIS_LEFTY, 0), axis(0, SDL_CONTROLLER_AXIS_RIGHTX, 0);
++    tt_test_keys[SDL_SCANCODE_A] = 1, pump();
++    const int key = poll_state(0)[7];
++    stick_feel::feel = stick_feel::direct;
++    check(key < 128 && poll_state(0)[7] == key, "a key steers as before: %d", key);
++    tt_test_keys[SDL_SCANCODE_A] = 0, pump();
++    stick_feel::feel = stick_feel::original;
++    for (int how = 0; how < stick_feel::kFeels; ++how) {
++        keymap::Config c = keymap::defaults();
++        std::vector<std::string> problems;
++        const std::string text = keymap::with_left_stick(keymap::default_file_text(), how);
++        keymap::parse(text, c, problems);
++        check(c.left_stick == how && problems.empty(), "keys.ini keeps '%s'", keymap::left_stick_word(how));
++    }
++    keymap::Config c = keymap::defaults();
++    std::vector<std::string> problems;
++    keymap::parse(keymap::default_file_text(), c, problems);
++    check(c.left_stick == -1 && problems.empty(), "a fresh keys.ini leaves the stick alone");
++    keymap::parse("left_stick = wobbly\n", c, problems);
++    check(c.left_stick == -1 && problems.size() == 1, "an unknown word is refused");
++    std::printf("stick test: %d checks, %d failed\n", g_checks, g_failed);
++    return g_failed != 0;
++}
++
+ int main() {
+     std::setvbuf(stdout, nullptr, _IONBF, 0);
+     SDL_SetMainReady();
+@@ -576,6 +652,7 @@ int main() {
+     ps2::iop::sio2::reset();
+     if (wheel::enabled()) return test_wheel();
+     pump();
++    if (SDL_getenv("PS2_PAD_STICK_CURVE")) return test_stick_feel();
+     if (int r[4] = {1, 255, 1, 255}; const char *spec = SDL_getenv("PS2_PAD_PEDAL_RANGE")) {
+         // PS2_PAD_PEDAL_RANGE_BAD=1: the window code has to refuse this value and keep the whole range
+         if (!SDL_getenv("PS2_PAD_PEDAL_RANGE_BAD")) std::sscanf(spec, "%d-%d,%d-%d", &r[0], &r[1], &r[2], &r[3]);
+diff --git a/host/quickmenu.cpp b/host/quickmenu.cpp
+index b041587..a5a6b0d 100644
+--- a/host/quickmenu.cpp
++++ b/host/quickmenu.cpp
+@@ -107,11 +107,12 @@ constexpr const char *kFont[95] = {
+     "..... ..... .#... #.#.# ...#. ..... ..... .....",  // ~
+ };
+ 
+-constexpr int kEntries = 12;
++constexpr int kEntries = 13;
+ constexpr Command kCommands[kEntries] = {Command::resume,   Command::save,       Command::load, Command::look,        Command::scale,
+-                                         Command::sharp_2d, Command::reset_picture, Command::fullscreen, Command::headroom, Command::keys, Command::change_keys, Command::quit};
++                                         Command::sharp_2d, Command::reset_picture, Command::fullscreen, Command::headroom, Command::left_stick,
++                                         Command::keys, Command::change_keys, Command::quit};
+ // the program's key for the same thing, shown dim at the right end of the entry
+-constexpr const char *kKeys[kEntries] = {"F1", "F5", "F8", "F2", "", "", "", "F11", "", "", "", ""};
++constexpr const char *kKeys[kEntries] = {"F1", "F5", "F8", "F2", "", "", "", "F11", "", "", "", "", ""};
+ constexpr int kVisibleRows = 11;  // lines of the keys page shown at once; the page scrolls
+ constexpr int kKeysPageChars = 58;
+ 
+@@ -159,6 +160,10 @@ std::string entry_text(int i, const Values &v, bool quit_armed, bool confirm_pic
+     case Command::reset_picture: return confirm_picture ? "Reset filters?  Enter / Cross again" : "Reset picture filters";
+     case Command::fullscreen: return std::string("Full screen: ") + (v.fullscreen ? "on" : "off");
+     case Command::headroom: return "Mix headroom:  < " + std::to_string(v.headroom_db) + " dB >";
++    case Command::left_stick: {
++        static const char *const kNames[] = {"original", "small dead zone", "direct"};
++        return std::string("Left stick:  < ") + kNames[v.left_stick >= 0 && v.left_stick <= 2 ? v.left_stick : 0] + " >";
++    }
+     case Command::keys: return "Show keys";
+     case Command::change_keys: return "Change keys";
+     case Command::quit: return quit_armed ? "Really quit?  Enter / Cross again" : "Quit the game";
+@@ -168,7 +173,14 @@ std::string entry_text(int i, const Values &v, bool quit_armed, bool confirm_pic
+ 
+ }  // namespace
+ 
+-int Menu::count() const { return page_ == Page::keys ? key_rows_ + 2 : kEntries; }
++int Menu::lines() const { return stick_line_ ? kEntries : kEntries - 1; }
++
++int Menu::entry(int line) const {
++    static const int stick = static_cast<int>(std::find(kCommands, kCommands + kEntries, Command::left_stick) - kCommands);
++    return line + (!stick_line_ && line >= stick);
++}
++
++int Menu::count() const { return page_ == Page::keys ? key_rows_ + 2 : lines(); }
+ 
+ void Menu::fit() {
+     const int shown = std::min(key_rows_, kVisibleRows);
+@@ -250,7 +262,7 @@ Command Menu::choose() {
+         back();
+         return Command::none;
+     }
+-    const Command c = kCommands[selected_];
++    const Command c = kCommands[entry(selected_)];
+     if (c == Command::change_keys) {
+         main_selected_ = selected_;
+         page_ = Page::keys;
+@@ -272,8 +284,8 @@ Command Menu::choose() {
+ 
+ Command Menu::side() const {
+     if (page_ == Page::keys) return Command::none;
+-    const Command c = kCommands[selected_];
+-    return c == Command::look || c == Command::scale || c == Command::sharp_2d || c == Command::fullscreen || c == Command::headroom ? c : Command::none;
++    const Command c = kCommands[entry(selected_)];
++    return c == Command::look || c == Command::scale || c == Command::sharp_2d || c == Command::fullscreen || c == Command::headroom || c == Command::left_stick ? c : Command::none;
+ }
+ 
+ bool Menu::select_at(int x, int y) {
+@@ -287,7 +299,7 @@ bool Menu::select_at(int x, int y) {
+         selected_ = now;
+         return true;
+     }
+-    if (entry_h_ <= 0 || x < entry_x_ || x >= entry_x_ + entry_w_ || y < entry_y_ || y >= entry_y_ + kEntries * entry_h_) return false;
++    if (entry_h_ <= 0 || x < entry_x_ || x >= entry_x_ + entry_w_ || y < entry_y_ || y >= entry_y_ + lines() * entry_h_) return false;
+     const int now = (y - entry_y_) / entry_h_;
+     if (now != selected_) quit_armed_ = defaults_armed_ = false;
+     selected_ = now;
+@@ -367,16 +379,17 @@ void Menu::draw(int window_width, int window_height, const Values &values, Pictu
+         return;
+     }
+     static const std::string kTitleText = "Quick menu - the game waits", kHint = "Enter / Cross: OK     F1 / Esc / Circle: back";
+-    std::string lines[kEntries];
++    const int n = lines();
++    std::string text[kEntries];
+     std::size_t chars = std::max(kTitleText.size(), kHint.size());
+-    for (int i = 0; i < kEntries; ++i) {
+-        lines[i] = entry_text(i, values, quit_armed_, defaults_armed_);
+-        chars = std::max(chars, lines[i].size() + 5);  // room for the dim key at the right end
++    for (int i = 0; i < n; ++i) {
++        text[i] = entry_text(entry(i), values, quit_armed_, defaults_armed_);
++        chars = std::max(chars, text[i].size() + 5);  // room for the dim key at the right end
+     }
+     // everything in font pixels first; one font pixel is `s` window pixels, as big as fits in about 80 % of the window
+     const int pad = 8, bar_h = 14, bar_pad = 5;
+     const int units_w = 2 * pad + 2 * bar_pad + static_cast<int>(chars) * 6;
+-    const int units_h = pad + 8 + 12 + kEntries * bar_h + 11 + 8 + pad;
++    const int units_h = pad + 8 + 12 + n * bar_h + 11 + 8 + pad;
+     const int s = std::clamp(std::min(window_height * 4 / 5 / units_h, window_width * 23 / 25 / units_w), 1, 6);
+     out.width = units_w * s;
+     out.height = units_h * s;
+@@ -398,11 +411,11 @@ void Menu::draw(int window_width, int window_height, const Values &values, Pictu
+     entry_y_ = out.y + y;
+     entry_w_ = out.width - 2 * pad * s;
+     entry_h_ = bar_h * s;
+-    for (int i = 0; i < kEntries; ++i) {
++    for (int i = 0; i < n; ++i) {
+         const bool lit = i == selected_;
+         if (lit) c.fill(pad * s, y, out.width - 2 * pad * s, bar_h * s, kBar);
+-        c.text((pad + bar_pad) * s, y + 3 * s, s, lines[i], lit ? kBarText : kText);
+-        const std::string key = kKeys[i];
++        c.text((pad + bar_pad) * s, y + 3 * s, s, text[i], lit ? kBarText : kText);
++        const std::string key = kKeys[entry(i)];
+         c.text(out.width - (pad + bar_pad) * s - static_cast<int>(key.size()) * 6 * s + s, y + 3 * s, s, key, lit ? kBarDim : kDim);
+         y += bar_h * s;
+     }
+diff --git a/host/quickmenu.hpp b/host/quickmenu.hpp
+index 186825d..a44c360 100644
+--- a/host/quickmenu.hpp
++++ b/host/quickmenu.hpp
+@@ -13,7 +13,7 @@
+ namespace quickmenu {
+ 
+ enum class Command {
+-    none, resume, save, load, look, scale, sharp_2d, reset_picture, fullscreen, headroom, keys, quit,
++    none, resume, save, load, look, scale, sharp_2d, reset_picture, fullscreen, headroom, left_stick, keys, quit,
+     change_keys,   // the main menu's entry that opens the keys page (the menu switches page by itself)
+     key_edit,      // keys page: the highlighted line waits for a key (capturing() is true from now on)
+     pad_swap, pad_defaults,
+@@ -30,6 +30,7 @@ struct Values {
+     int sharp_now = 1, sharp_next = 1;  // the 2D art filter (0 soft, 1 sharp, 2 sharpest): this run's, and keys.ini's for the next start
+     bool sharp_locked = false;  // PS2_SHARP_2D is set
+     int headroom_db = 0;
++    int left_stick = 0;     // host/stick_feel.hpp; the line is shown only after set_stick_line(true)
+     bool fullscreen = false;
+     // the keys page: one row per button (label and its keys, in the order of keys.ini) and a message line (what the last change did)
+     struct KeyRow {
+@@ -61,6 +62,7 @@ public:
+     int pad_first() const { return first_; }
+     int pad_second() const { return selected_; }
+     void finish_swap() { first_ = -1; }
++    void set_stick_line(bool shown) { stick_line_ = shown; }  // "Left stick": only for a game whose own dead zone is known
+     void set_key_rows(int count) { key_rows_ = count + 1; }  // how many lines the page has (the window knows)
+     bool capturing() const { return capturing_; }        // a line waits for the next key or mouse button
+     int key_row() const { return selected_ - 1; }            // the highlighted line (a button of the controller, in the order of keys.ini)
+@@ -79,10 +81,13 @@ private:
+     int key_rows_ = 0, top_ = 0;  // keys page: number of lines, first line shown
+     int keys_shown_ = 0;       // lines the last drawing showed
+     bool pad_page_ = false;
++    bool stick_line_ = false;
+     int first_ = -1;
+     bool capturing_ = false;
+     bool defaults_armed_ = false;  // "Put back the default keys" was chosen once
+     void fit();                // scrolls the keys page so that the highlighted line is shown
++    int lines() const;         // entries of the main page
++    int entry(int line) const; // which entry stands on this line of the main page
+     int count() const;         // lines that can be highlighted on the current page
+     void draw_keys(int window_width, int window_height, const Values &values, Picture &out);
+     int rows_y_ = 0, footer_y_ = 0;
+diff --git b/host/stick_feel.hpp b/host/stick_feel.hpp
+new file mode 100644
+index 0000000..ccfad42
+--- /dev/null
++++ b/host/stick_feel.hpp
+@@ -0,0 +1,63 @@
++#pragma once
++
++// How the left stick of a controller steers, for a game that ignores much of its travel. The console's stick was loose, so many games do
++// nothing for the first quarter of the way and raise the rest to a power. On a controller of today that feels like a hole in the middle.
++// PS2_PAD_STICK_CURVE=<dead>,<power> says what the game does to the left and right of the left stick: it ignores the first <dead> of 127
++// steps and raises the rest to <power>. Both numbers have to be measured for each game. With them the quick menu (F1) offers:
++//   original         the stick as it is, so the game's own dead zone and curve stay (the default)
++//   small dead zone  8 % of the way does nothing, then the game's own curve
++//   direct           3 % does nothing, then the game steers in proportion to the stick
++// Without the variable there is no such line in the menu and the stick is passed on as before. Only a controller's stick goes through this:
++// the keyboard, the mouse and the wheel layout stay as they are.
++
++#include <cmath>
++#include <cstdint>
++#include <cstdio>
++#include <cstdlib>
++#include <string>
++
++#include "ps2/os.hpp"
++
++namespace stick_feel {
++
++enum Feel { original, small_zone, direct, kFeels };
++
++struct Curve {
++    double dead = 0, power = 1;
++    bool known = false;
++};
++
++inline int feel = original;  // the choice in the quick menu and keys.ini
++
++inline Curve parse(const std::string &spec) {
++    Curve c;
++    char more = 0;
++    if (std::sscanf(spec.c_str(), "%lf,%lf%c", &c.dead, &c.power, &more) == 2 && c.dead >= 0 && c.dead <= 100 && c.power >= 1 && c.power <= 4) {
++        c.known = true;
++        return c;
++    }
++    return {};
++}
++
++inline const Curve &game() {
++    static const Curve curve = [] {
++        const std::string spec = ps2::os::env("PS2_PAD_STICK_CURVE");
++        const Curve c = parse(spec);
++        if (!spec.empty() && !c.known) std::fprintf(stderr, "[pad] PS2_PAD_STICK_CURVE=%s is not <dead 0 to 100>,<power 1 to 4>; ignored\n", spec.c_str());
++        return c;
++    }();
++    return curve;
++}
++
++// The byte for the game (128 is the middle) from the byte of the controller's stick.
++inline std::uint8_t through(std::uint8_t x, const Curve &c, int how) {
++    if (!c.known || how <= original || how >= kFeels || x == 128) return x;
++    const double span = x > 128 ? 127 : 128, rest = how == direct ? 0.03 : 0.08, way = (std::abs(x - 128) / span - rest) / (1 - rest);
++    if (way <= 0) return 128;
++    const double dead = c.dead / 127, stick = dead + (1 - dead) * (how == direct ? std::pow(way, 1 / c.power) : way);
++    return static_cast<std::uint8_t>(128 + std::lround(std::copysign(stick * span, x - 128)));
++}
++
++inline std::uint8_t steer(std::uint8_t x) { return through(x, game(), feel); }
++
++}  // namespace stick_feel
+diff --git a/host/window.cpp b/host/window.cpp
+index ceed87e..aadf8b9 100644
+--- a/host/window.cpp
++++ b/host/window.cpp
+@@ -1,6 +1,7 @@
+ #include "auto_scale.hpp"
+ #include "window.hpp"
+ #include "big_stack_thread.hpp"
++#include "stick_feel.hpp"
+ #include "stick_map.hpp"
+ 
+ #include "ps2/system.hpp"
+@@ -666,6 +667,7 @@ void load_keys() {
+     for (const std::string &p : problems) std::fprintf(stderr, "[keys] %s, %s\n", g_keys_path.c_str(), p.c_str());
+     g_keys = config;
+     ps2::mix::headroom_db.store(config.headroom_db, std::memory_order_relaxed);
++    stick_feel::feel = std::max(config.left_stick, 0);
+     if (!g_look_forced && config.look >= 0) g_look = config.look;
+     g_keys.look = g_look;
+     ps2::set_video_options(static_cast<std::uint32_t>(g_look));
+@@ -981,6 +983,7 @@ void poll_port(int port) {
+     const auto pushed = [](std::uint8_t v) { return v < 0x50 || v > 0xB0; };
+     const auto active = [&] { return pressed || pushed(lx) || pushed(ly) || pushed(rx) || pushed(ry); };
+     const bool keyboard = active();
++    bool pad_steers = false;  // the left stick's left and right come from the controller
+     // The trigger layout moves L2 and R2 to Back + bumper. Keep keyboard bits independent.
+     static Uint32 select_since[2] = {}, select_tap_until[2] = {};
+     static bool select_combo[2] = {};
+@@ -1028,6 +1031,7 @@ void poll_port(int port) {
+         };
+         trigger(SDL_CONTROLLER_AXIS_TRIGGERLEFT, left_trigger, l2);
+         trigger(SDL_CONTROLLER_AXIS_TRIGGERRIGHT, right_trigger, r2);
++        pad_steers = lx == 0x80;
+         stick(pad, SDL_CONTROLLER_AXIS_LEFTX, SDL_CONTROLLER_AXIS_LEFTY, lx, ly);
+         stick(pad, SDL_CONTROLLER_AXIS_RIGHTX, SDL_CONTROLLER_AXIS_RIGHTY, rx, ry);
+     }
+@@ -1045,6 +1049,7 @@ void poll_port(int port) {
+     }
+     if (port == 0) wheel_force::poll(g_window, g_menu.is_open() || g_block_input[port], pressed, lx, r2, l2);
+     if (port == 0 && wheel::enabled()) l2 = pedal_pressure(true, l2), r2 = pedal_pressure(false, r2), lx = wheel_steering(lx);
++    else if (pad_steers) lx = stick_feel::steer(lx);
+     static std::uint64_t last[2] = {~0ull, ~0ull};
+     const std::uint64_t state = pressed | (static_cast<std::uint64_t>(rx) << 16) | (static_cast<std::uint64_t>(ry) << 24) | (static_cast<std::uint64_t>(lx) << 32) |
+                                 (static_cast<std::uint64_t>(ly) << 40) | (static_cast<std::uint64_t>(l2) << 48) | (static_cast<std::uint64_t>(r2) << 56);
+@@ -1140,6 +1145,7 @@ void menu_paint(bool show_again = true) {
+         v.sharp_next = g_sharp_next;
+         v.sharp_locked = g_sharp_locked;
+         v.headroom_db = g_keys.headroom_db;
++        v.left_stick = stick_feel::feel;
+     v.fullscreen = fullscreen::is_on(g_window);
+         if (g_menu.on_keys_page()) {
+             for (int a = 0; a < keymap::kChangeableCount; ++a) v.key_rows.push_back({keymap::action_label(a), keymap::keys_text(g_keys, a)});
+@@ -1215,6 +1221,7 @@ void open_menu(const char *why) {
+     reload_keys_if_changed();
+     g_note_text.clear();
+     g_key_note.clear();
++    g_menu.set_stick_line(stick_feel::game().known);
+     g_menu.open();
+     g_menu.set_key_rows(keymap::kChangeableCount);
+     g_menu_hold.store(true, std::memory_order_release);
+@@ -1401,6 +1408,12 @@ void menu_command(quickmenu::Command c, int step) {
+         rewrite_keys_file([](const std::string &text) { return keymap::with_headroom(text, g_keys.headroom_db); }, "mix headroom");
+         set_notice(g_keys.headroom_db ? "Quieter mix to protect loud peaks" : "Original mix volume");
+         break;
++    case Command::left_stick:
++        stick_feel::feel = g_keys.left_stick = (stick_feel::feel + step + stick_feel::kFeels) % stick_feel::kFeels;
++        rewrite_keys_file([](const std::string &text) { return keymap::with_left_stick(text, g_keys.left_stick); }, "left stick");
++        set_notice(stick_feel::feel == stick_feel::original ? "Left stick as on the PS2" : stick_feel::feel == stick_feel::direct ? "The car follows the stick directly" : "Small dead zone, then the game's own curve");
++        std::fprintf(stderr, "[menu] left stick: %s\n", keymap::left_stick_word(stick_feel::feel));
++        break;
+     case Command::change_keys: g_key_note.clear(); break;  // (the menu has switched to its keys page)
+     case Command::key_edit: g_key_note.clear(); break;     // (the highlighted line waits for a key now)
+     case Command::ports_swap: {

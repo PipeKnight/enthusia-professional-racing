@@ -819,3 +819,21 @@ showed the Konami logo and the language menu. Nobody played, so races, sound, co
 that nobody else uses, the EXE now lets go of it and passes messages and exit code on. The change is the one from [Wangan Midnight](https://github.com/PipeKnight/wangan-midnight) (commit ea6e309). Checked under Wine with a made-up game
 that shows a window and ends with an error: the EXE of 0.1.2 had its console on the screen in all 58 looks at the list of windows while the game was open, the new one in none of 57. Both pass the error on. The setup, a double-click
 and a start from a terminal keep their console.
+
+## 2026-12-26 · The dead zone of the left stick
+
+A player found the dead zone large. It is the game's own: it ignores the first 34 of 127 steps to left and right and squares the rest. F1 now has the line "Left stick" (`patches/left-stick.patch`, for 0.1.4): original, small
+dead zone (8 % of the way, then the game's curve) and direct (3 %, then in proportion to the stick). The choice works at once and stays in `keys.ini`. `tools/check_stick.py` moved the stick of a virtual controller in a race and read
+the steering that the game made of it:
+
+| Stick, % of its way | Before | Original | Small dead zone | Direct |
+| --- | --- | --- | --- | --- |
+| 5 | 0 | 0 | 0 | 2 |
+| 10 | 0 | 0 | 0 | 7 |
+| 25 | 0 | 0 | 3 to 4 | 23 |
+| 50 | 10 to 11 | 10 to 11 | 21 | 48 to 49 |
+| 75 | 43 | 43 | 53 to 54 | 73 to 74 |
+| 100 | 98 to 99 | 98 to 99 | 98 to 99 | 99 |
+
+To the left it is the same within one step of the table. `ps2padtest` checks both players, a refused value, and that keyboard, right stick and up and down do not change. In a real window the menu line switched and the choice was there
+again at the next start. The way it feels in the hand is not tested, and a worn stick that does not return to the middle may steer a little with "direct".

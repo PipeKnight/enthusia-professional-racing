@@ -44,6 +44,8 @@ logs are kept in the data folder: `%LOCALAPPDATA%\EnthusiaRecomp`, `~/.local/sha
 - **F1**, or Select and Start together, opens the menu: quick saves, picture, resolution, keys, quit.
 - A controller that is not known by its model joins when you press a button on it (from 0.1.4). If its buttons are in the wrong places, F1, Change keys
   swaps them. If a pad has an X-input mode, that one is always known.
+- **Steering with a controller:** the game itself ignores the first quarter of the left stick. F1, Left stick (from 0.1.4) offers a small dead zone
+  or direct steering instead. The default is the original.
 - `--controls racing-triggers` puts accelerator and brake on the triggers and leaves the buttons free.
 - `--controls wheel` is for a steering wheel.
 - `--help` lists every option.

@@ -7,3 +7,4 @@ In preparation, not released. Changes since [0.1.3](RELEASE-0.1.3.md):
 - **Controllers:** one that the game does not know by its model is no longer ignored. Press a button on it and it joins. Wrong buttons can be swapped under F1, Change keys.
 - A controller that was unplugged or fell asleep comes back to the same player. F1, Change keys, Gamepad buttons has a new last line that swaps the players.
 - On Windows, no empty console window stays beside the game when RecompLauncher starts it. It can still flash for a moment.
+- **Steering:** the game ignores the first quarter of the left stick. F1 has a new line, Left stick, with a small dead zone or direct steering. The default stays as on the PS2.
