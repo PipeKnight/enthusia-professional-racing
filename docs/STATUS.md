@@ -688,6 +688,21 @@ computer, each time with an empty shader cache:
 | Without the step | 30.8 and 29.4 s | 6 to 8 s |
 | After the step, which took 29 and 27 s | 3.6 and 2.8 s | less than 0.1 s |
 
-- **No usable card:** a fresh setup from the finished AppImage says that the card was not prepared, and finishes. The game then starts with the software renderer. A test
+- **No usable card:** a fresh setup from the finished AppImage says that the card was not prepared, and finishes. The game then started with `--api software`. A test
   in `tests/test_tools.py` covers a program that is missing, one that fails, and a run without a card. After 180 seconds the step gives up.
 - Seen only on Linux with an NVIDIA card. Whether other drivers, Windows and macOS keep the shaders is not tested. After a driver update the wait comes back once.
+
+## 2026-12-26 · Finished packages before 0.1.2
+
+Two Linux AppImages were checked the way a player uses them: a home folder of their own, `--disc` and nothing else, software renderer, virtual screen, full screen, a saved career on the card.
+
+| | Commit | Result |
+| --- | --- | --- |
+| US disc, new | 9340fd6, built on GitHub | set up and started, 1,500 frames |
+| US disc, sound driver that does not exist | 9340fd6 | 1,500 frames; the log says that it goes on without sound |
+| European disc, new | 9340fd6 | set up and started, 1,900 frames |
+| Update over 0.1.1 | 9340fd6 | built again, card and changed `keys.ini` the same |
+| US disc, new, no usable graphics card | with the two changes above, built here | setup finished, started, 1,500 frames |
+
+54 vector programs were ready each time, nothing had to be compiled during the starts, and the memory card was unchanged afterwards. The home folder takes 362 to 365 MB.
+Not tested with these files: the picture on a real screen, sound from speakers, Windows and macOS with a disc, the start through RecompLauncher, and playing by hand.

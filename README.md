@@ -2,7 +2,7 @@
 
 An independent port of Enthusia Professional Racing (Konami, 2005) for PlayStation 2. It compiles the game on your computer from your
 own disc and runs it in a window. It works with the US disc `SLUS-20967` and the European disc
-`SLES-53125`, both in version 1.01 of the game. The current version of the port is [0.1.1](docs/RELEASE-0.1.1.md).
+`SLES-53125`, both in version 1.01 of the game. The current version of the port is [0.1.2](docs/RELEASE-0.1.2.md).
 
 Finished versions are on the [Releases](https://github.com/PipeKnight/enthusia-professional-racing/releases) page. **The port has not been tested by hand yet**; the table below says what was tested and how.
 
@@ -16,7 +16,7 @@ Everything was tested with programs that press the buttons, on Linux and without
 | --- | --- |
 | Seen working | One lap on each of the six courses that are open at first, a career race won, saved and still there after a restart, the first two stages of Driving Revolution |
 | European disc | Menus in English, one lap of Rev City to the result table, a career saved and loaded after a restart. The other languages and courses were not tried |
-| Setup | From the Linux AppImage of 0.1.1 with each of the two discs, and as an update over 0.1.0 with memory card and keys kept. A start with each setting for RecompLauncher (0.1.0) |
+| Setup | From a Linux AppImage shortly before 0.1.2 with each of the two discs, and as an update over 0.1.1 with memory card and keys kept. A start with each setting for RecompLauncher (0.1.0) |
 | Speed | Measured at the start of a race with six cars, on Linux with a fast graphics card (RTX 4000 SFF Ada): four slow processor cores (E-cores at 3.5 GHz) hold 60 pictures a second up to 4x, two up to 2x. Weak graphics cards were not measured |
 | Not tested by hand | Screen, sound from speakers, real controllers and wheels |
 | Not tested on a real computer with a disc | Windows and macOS. The Windows files set the game up and start it under Wine on Linux; the launcher window itself did not run there. The macOS package is only built, and tested with a made-up program |
@@ -33,7 +33,7 @@ the RecompLauncher profile covers.
 | Linux x64 | `Enthusia-Linux-x64.AppImage` or `.tar.gz` | Python 3.10+, Clang, CMake, Ninja, curl, SDL2 development files |
 | macOS 15 or later, Apple Silicon | `Enthusia-macOS-arm64.dmg`, or the `.zip` for RecompLauncher | the same, for example `brew install cmake ninja sdl2` and Xcode's command line tools |
 
-Start it and choose your disc image. The first start builds the game, which took about a quarter of an hour in my tests on a busy computer
+Start it and choose your disc image. The first start builds the game, which took between 14 and 22 minutes in my tests on a busy computer
 and needs about 350 MB, on Windows about 1 GB more for the tools. Later starts go straight to it. Changing to the other edition builds it again. Memory card, keys, quick saves and
 logs are kept in the data folder: `%LOCALAPPDATA%\EnthusiaRecomp`, `~/.local/share/EnthusiaRecomp` or
 `~/Library/Application Support/EnthusiaRecomp`.
