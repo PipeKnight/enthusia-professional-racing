@@ -46,6 +46,9 @@ logs are kept in the data folder: `%LOCALAPPDATA%\EnthusiaRecomp`, `~/.local/sha
   swaps them. If a pad has an X-input mode, that one is always known.
 - **Steering with a controller:** the game itself ignores the first quarter of the left stick. F1, Left stick (from 0.1.4) offers a small dead zone
   or direct steering instead. The default is the original.
+- **Widescreen:** `--widescreen`, or Picture format in RecompLauncher (from 0.1.4), shows 16:9 with a third more to see at both sides, also for two
+  players. The race display and the menus are stretched, because the game has them for 4:3 only. In some corners of Tsukuba the sun shines more brightly
+  on the road than in 4:3. The default stays 4:3 as on the PS2.
 - `--controls racing-triggers` puts accelerator and brake on the triggers and leaves the buttons free.
 - `--controls wheel` is for a steering wheel.
 - `--help` lists every option.
@@ -65,6 +68,10 @@ For the Windows package see [docs/WINDOWS-PACKAGE.md](docs/WINDOWS-PACKAGE.md). 
 captures stay under `local/`, outside Git.
 
 ## Credits
+
+The places in memory for the 16:9 view come from the widescreen patches by No.47, El_Patas and PeterDelta in
+[pcsx2_patches](https://github.com/PCSX2/pcsx2_patches) (commit `57e7089511430020ad9a8b22c6d27a593057d50a`, taken on 27 December 2026). That project had no licence
+file on that day. The third place, for the lower half with two players, is my addition.
 
 The button layouts of controllers that SDL does not know come from the community's
 [SDL_GameControllerDB](https://github.com/mdqinc/SDL_GameControllerDB) at commit `70f82c2cf9390c3f0add552eb36b60d360c4f91d`, unchanged, under the

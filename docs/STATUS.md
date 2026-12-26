@@ -844,3 +844,25 @@ stick and trigger alone: 152 checks passed. No real controller was tried.
 
 **A lost controller costs less time.** `pad-ports.patch` now has the switch `PS2_PAD_EMPTY` from the same port. This game does not pause when it sees an empty port, it only needs time to set the controller up again. With the
 controller gone for 60 frames at the start of a race and the accelerator pressed again right after, the car did 11 mph 150 frames after the controller went without the switch and 33 mph with it. So the game never sees the port empty.
+
+## 2026-12-27 · 16:9
+
+The game has no 16:9 option. It keeps how much the picture is squeezed sideways in a table with three rows: the whole screen, and the upper and lower half for two players, 1.0 on both discs. `--widescreen` writes 0.75 there
+(`tools/view.py`), so a third more is seen to the sides, and shows the picture as 16:9. Two of the three places come from the widescreen patches in [pcsx2_patches](https://github.com/PCSX2/pcsx2_patches). The program always writes the
+values, 1.0 without the option, so that a quick save made in one format takes on the other when it is loaded.
+
+**Nothing is missing at the edges.** `tools/check_wide.py` drives each recorded lap twice, at 16:9 and with a view that is half as wide again. In its middle, the wider picture shows the same scene, with the edges of the 16:9 picture
+well inside the view, so whatever the game leaves out too early would be there only in the wider one. I looked at the eight pictures of each run that differ most: only the race display, the dark frame around the picture and the
+brightness of the road differ.
+
+| US disc | Pictures compared |
+| --- | --- |
+| Rev City, Marco Strada, Tsukuba, Speediapolis Ring, Mystic Caveway, Mirage Crossing, one lap each | 59, 49, 44, 44, 63, 100 |
+| Replay of the Rev City lap | 153 |
+| Rev City with each of the two other cameras | 95, 95 |
+| Two players in Rev City, two virtual controllers | 65 |
+
+Tsukuba's road shines in the sun, and in some corners more so the wider the view is: a piece of road had a brightness of 57 of 255 at 4:3 and 93 at 16:9 in the clearest case, and the same in most pictures. Other courses, the career
+and the car views in the menus were not looked at. On the European disc the same three values are 1.0 in the boot program; its picture at 16:9 was not looked at yet.
+
+**Without the option nothing changes.** The five recorded laps of `tools/check_laps.py`, now with the written 1.0 values, give the stored pictures again.

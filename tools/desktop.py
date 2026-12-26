@@ -23,6 +23,7 @@ from build import EXE, ROOT
 import disc as discs
 import linux_tools
 import together
+import view
 
 TITLE = "Enthusia Professional Racing"
 DATA = "ENTHUSIA_DATA"
@@ -301,8 +302,12 @@ def play(args, slot, info, image, compiler):
         env.update(PS2_AUTO_SCALE="0", PS2_SCALE="1", PS2_NO_VU_THREAD="1", PS2_HW_CHECK_THREADS="0", PS2_VU_LIVE_JOBS="1")
     elif args.scale:
         env.update(PS2_SCALE="2" if args.scale == "auto" else args.scale, PS2_AUTO_SCALE="1" if args.scale == "auto" else "0")
-    command = [*runner_command(slot, info, image), "--game-dir", str(data), "--quick-dir", str(data),
+    values = slot / "view.txt"
+    values.write_text(view.values(info["program"], view.WIDE if args.widescreen else view.ORIGINAL))
+    command = [*runner_command(slot, info, image), "--game-dir", str(data), "--quick-dir", str(data), "--patches", str(values),
                "--fullscreen" if args.fullscreen else "--window"]
+    if args.widescreen:
+        command.append("--widescreen")
     if not args.no_card:
         command += ["--memcard", str(data / CARD)]
     if args.frames:
@@ -332,6 +337,8 @@ def main():
     p.add_argument("--scale", choices=("auto", "1", "2", "3", "4", "low-spec"), help="default: the choice in the F1 menu")
     p.add_argument("--size", metavar="WIDTHxHEIGHT")
     p.add_argument("--fullscreen", action="store_true")
+    p.add_argument("--widescreen", action="store_true",
+                   help="16:9 with more to see at both sides; the race display and the menus are stretched, since the game has them for 4:3 only")
     p.add_argument("--vsync", choices=("on", "off"))
     p.add_argument("--no-card", action="store_true")
     p.add_argument("--frames", type=int, help="stop after this many frames")

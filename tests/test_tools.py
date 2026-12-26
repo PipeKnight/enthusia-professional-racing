@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import desktop
 import disc
+import view
 
 
 def record(name, lba, size, flags=0):
@@ -103,6 +104,11 @@ class Player(unittest.TestCase):
         for flag in {a for args in lists for a in args if a.startswith("--")}:
             self.assertIn(flag, options)
             self.assertIn(flag, windows)
+
+    def test_every_edition_has_the_three_places_of_the_view(self):
+        self.assertEqual({name.replace("_", "-").replace(".", "") for name in view.VIEWS}, set(disc.EDITIONS))
+        self.assertEqual(view.values("SLUS_209.67", view.WIDE), "1 383708 4 3f400000\n1 383728 4 3f400000\n1 383748 4 3f400000\n")
+        self.assertEqual(view.values("SLES_531.25", view.ORIGINAL).count(" 4 3f800000\n"), 3)
 
     def test_icons_are_whole_and_alike(self):
         import icons

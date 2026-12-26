@@ -28,6 +28,13 @@
       ]
     },
     {
+      "id": "picture-format", "label": "Picture format", "in": "args",
+      "choices": [
+        {"label": "4:3, as on the PS2", "args": []},
+        {"label": "16:9, wider view, but the race display and menus are stretched", "args": ["--widescreen"]}
+      ]
+    },
+    {
       "id": "render-scale", "label": "Internal resolution", "in": "args",
       "choices": [
         {"label": "As set in the game's F1 menu", "args": []},

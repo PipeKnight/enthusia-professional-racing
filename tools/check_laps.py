@@ -1,11 +1,14 @@
 """Replay the recorded laps from power-on with pad input alone, no memory card, and compare the captures.
 
-Software renderer, drawn only around the captures. Without --only it runs all five courses, one after the other.
+Software renderer, drawn only around the captures. The view values are written as the
+program does it without --widescreen. Without --only it runs all five courses, one after the other.
 """
 import argparse
 from pathlib import Path
 import subprocess
 import sys
+
+import view
 
 ROOT = Path(__file__).resolve().parents[1]
 TESTS = ROOT / "tests"
@@ -32,7 +35,7 @@ def main():
         rights, frames = LAPS[name]
         presses = menus + lines("courses.route") + [f"{4916 + 18 * i}:right:5" for i in range(1, rights)]
         command = [sys.executable, "-B", ROOT / "tools/probe.py", args.disc, args.prefix + name, "--work", args.work, "--build", args.build, "--frames", frames, "--every", 150,
-                   "--env", "PS2_TEST_DRAW_EVERY=150", "--inputs", TESTS / f"{name}.inputs"]
+                   "--env", "PS2_TEST_DRAW_EVERY=150", "--inputs", TESTS / f"{name}.inputs", "--squeeze", view.ORIGINAL]
         for press in presses:
             command += ["--press", press]
         reference = TESTS / f"{name}.sha256"

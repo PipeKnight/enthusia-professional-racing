@@ -7,4 +7,5 @@ In preparation, not released. Changes since [0.1.3](RELEASE-0.1.3.md):
 - **Controllers:** many more models get their right button layout at once, from the list that the community keeps. One that is not on the list is no longer ignored: press a button on it and it joins. Wrong buttons can be swapped under F1, Change keys.
 - A controller that was unplugged or fell asleep comes back to the same player. F1, Change keys, Gamepad buttons has a new last line that swaps the players.
 - On Windows, no empty console window stays beside the game when RecompLauncher starts it. It can still flash for a moment.
+- **Widescreen:** `--widescreen`, or Picture format in RecompLauncher, shows 16:9 with more to see at both sides, also for two players. The race display and the menus are stretched. Off by default.
 - **Steering:** the game ignores the first quarter of the left stick. F1 has a new line, Left stick, with a small dead zone or direct steering. The default stays as on the PS2.
