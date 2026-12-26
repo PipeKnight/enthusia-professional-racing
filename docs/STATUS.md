@@ -706,3 +706,21 @@ Two Linux AppImages were checked the way a player uses them: a home folder of th
 
 54 vector programs were ready each time, nothing had to be compiled during the starts, and the memory card was unchanged afterwards. The home folder takes 362 to 365 MB.
 Not tested with these files: the picture on a real screen, sound from speakers, Windows and macOS with a disc, the start through RecompLauncher, and playing by hand.
+
+## 2026-12-26 · Release 0.1.2
+
+Version 0.1.2 was built by the [workflow](../.github/workflows/packages.yml) from commit 24602e7 and published on 26 December 2026. Before that the finished
+AppImage was checked on Linux the way a player uses it: a home folder of its own, `--disc` and nothing else. Software renderer, virtual screen, full screen.
+
+| | US disc, new | Update over 0.1.1 |
+| --- | --- | --- |
+| Setup, 54 vector programs | finished | runs by itself and replaces the former build |
+| Start | 1,500 frames | 1,500 frames |
+| Saved career | read from the card | read from the card |
+| Memory card afterwards | unchanged | unchanged, and the changed `keys.ini` too |
+
+The graphics card was hidden from this check. The setup said that it was not prepared, and finished. A test package with the same files except the version number started
+on the RTX 4000 SFF Ada before (900 frames, card unchanged). All six files fit their checksums and hold the same runtime sources and tools on all three systems.
+
+Not tested with the finished files: the European disc (last with 9340fd6, before the last two changes), writing a save, a graphics card, Windows and macOS with a disc,
+the start through RecompLauncher, and playing by hand.
