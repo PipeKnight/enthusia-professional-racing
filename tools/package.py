@@ -27,7 +27,7 @@ APP_ID = "io.github.PipeKnight.Enthusia"
 PROFILE = ROOT / "recomplauncher.json"
 PACKAGING = ROOT / "packaging"
 FOLDERS = ("cmake", "runtime", "recomp", "host", "tests")  # of the runtime
-TOOLS = ("tools/backend.py", "tools/build.py", "tools/controls.py", "tools/desktop.py", "tools/disc.py",
+TOOLS = ("tools/backend.py", "tools/build.py", "tools/controls.py", "tools/desktop.py", "tools/disc.py", "tools/together.py",
          *(f"tools/{name}" for name in ENTRIES.values()), *(f"tests/{name}.route" for name in (*ROUTES, EUROPE)))
 
 

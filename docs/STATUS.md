@@ -724,3 +724,10 @@ on the RTX 4000 SFF Ada before (900 frames, card unchanged). All six files fit t
 
 Not tested with the finished files: the European disc (last with 9340fd6, before the last two changes), writing a save, a graphics card, Windows and macOS with a disc,
 the start through RecompLauncher, and playing by hand.
+
+## 2026-12-26 · The parts of the setup end with it (for 0.1.3)
+
+Found in WRC 3: a program without a terminal that ended only the first process of the setup left the unseen game of the preparation running until its last frame. `tools/together.py`
+from my [WRC 3](https://github.com/PipeKnight/wrc-3) port ties the compiler, the preparation and the graphics card step to the setup: a small watcher on Linux and macOS, a job object on Windows.
+A new test in `tests/test_tools.py` kills a made-up setup and waits for everything it started to end. In this game the setup itself was not ended on purpose, and
+no full setup has run with this change yet. A launcher that ends only the Windows EXE still leaves the setup below it running.
