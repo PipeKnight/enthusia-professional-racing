@@ -789,7 +789,8 @@ the EXE's window and its download of the build tools, a real Windows PC, macOS a
 and `tools/linux_tools.py` puts the fetched tools into `~/.local/share/game-build-tools` for such folders. Both are unchanged from my [Initial D: Special Stage](https://github.com/PipeKnight/initial-d-special-stage) port
 (commits 09b598f and c631619). The package made from this source set the game up from the US disc in a folder named `Enthusia: (SD card) & [2], it's mine`, with only the programs that SteamOS has and the network blocked;
 the tools came from a copy. The setup finished with 54 vector programs, used no header file of the test computer, and the game then ran 1,500 frames in a window and loaded a saved career. Vulkan ran on the processor.
-Not tried: such a folder with the system's own tools, and with `#` in its name, which CMake 3.28 does not accept. A `;` is not possible with CMake.
+The same folder also works with the system's own Clang and CMake 3.28: the whole setup without a network ended with exit 0 and 54 vector programs, and the finished game started and ran 600 frames with the software renderer.
+Not tried: a folder with `#` in its name, which CMake 3.28 does not accept. A `;` is not possible with CMake.
 
 **Memory card.** `ps2-native-recomp-z-card-write.patch` has the newer form from my [WRC: Rally Evolved](https://github.com/PipeKnight/wrc-rally-evolved) port (commit fb5f1d4). It copies the 8 MB card in 32 parts over quiet frames
 instead of all at once. That port's test of the writer (interrupted saves, a slow disk, failed writes, ending the game) passes with this source. In the running game, stage 2 of Driving Revolution was driven from power-on with
