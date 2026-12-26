@@ -28,6 +28,7 @@ PROFILE = ROOT / "recomplauncher.json"
 PACKAGING = ROOT / "packaging"
 FOLDERS = ("cmake", "runtime", "recomp", "host", "tests")  # of the runtime
 TOOLS = ("tools/backend.py", "tools/build.py", "tools/controls.py", "tools/desktop.py", "tools/disc.py", "tools/together.py",
+         "tools/linux_tools.py", "tools/linux-sdk.explicit",
          *(f"tools/{name}" for name in ENTRIES.values()), *(f"tests/{name}.route" for name in (*ROUTES, EUROPE)))
 
 

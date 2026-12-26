@@ -748,3 +748,25 @@ Until now it had not seen a real disc in this project either, so the published E
 So the published version is right for both discs. For 0.1.3 the EXE reads the disc's directory, as in [Battle Gear 3](https://github.com/PipeKnight/battle-gear-3) (commit df2c7df), so that the place of the file no
 longer matters. The last column was tested with `packaging/Launcher.cs` compiled under Wine, not with a finished package. The package build on Windows now repeats the check with the made-up discs.
 The setups under Wine were stopped after they had begun; the build tools were already in place there, so their download was not tested. The EXE's window did not run.
+
+## 2026-12-26 · Linux without build tools (for 0.1.3)
+
+Up to 0.1.2 the setup needs Clang, CMake, Ninja and the SDL2 development files of the system. SteamOS does not come with them, so the game could not be installed there. Now the setup fetches a locked set of
+packages from conda-forge when something is missing (`tools/linux_tools.py`, unchanged from my [Initial D: Special Stage](https://github.com/PipeKnight/initial-d-special-stage) port, commit 6bdaf42).
+
+Two whole setups of the same package with the US disc, on a busy computer. The network was blocked in both; the packages for the first came from a copy.
+
+| | Only the programs of a SteamOS package list | A system with its own tools |
+| --- | --- | --- |
+| Missing | Clang, CMake, Ninja, ar | nothing |
+| Setup | finished after 19 minutes, 54 vector programs | finished after 12 minutes, 54 vector programs; no tools fetched |
+| Header files of the test computer used | none | - |
+| On the disk | 1,850 MB, 1,465 of them build tools | - |
+| 18 pictures of the first 3,600 frames, software renderer | the same | the same |
+
+The first build then started in a window with a saved career, 1,500 frames each time: with Vulkan on the processor and on an RTX 4000 SFF Ada. It takes SDL2, the Vulkan loader and the driver from the system.
+For systems without SDL2 it also ran 600 frames with the one from the set. The pictures (logos, notice, loading the save, start of the opening film) look right, and the memory card stayed the same.
+
+The setup now writes a log to the folder `logs`, compiles fewer files at once when memory is short, and offers a file dialog and error messages on KDE too. A `.chd` file got the message that it has to be converted;
+the dialog itself was a stand-in. Not tested: a real SteamOS, its Gaming Mode, a Radeon card, the download in this project (Initial D's port has tested it), the European disc with the fetched tools,
+and a data folder with brackets, a colon or a comma in its name, which can fail with the fetched tools.

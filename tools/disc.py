@@ -37,7 +37,7 @@ class Disc:
                 break
         else:
             self.file.close()
-            raise ValueError("No ISO 9660 volume in any known sector layout")
+            raise ValueError("This file is not a disc image that this program can read. It takes .iso, or .bin with raw sectors; other forms, such as .chd or .cso, have to be converted to .iso first")
         self.volume = self.sector(16)
         self.blocks = struct.unpack_from("<I", self.volume, 80)[0]
         lba, size = struct.unpack_from("<I4xI", self.volume, 156 + 2)
