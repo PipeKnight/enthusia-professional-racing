@@ -676,3 +676,18 @@ Rev City race, frames 7,500 to 8,500, every 20th picture, on an RTX 4000 SFF Ada
 
 After a change no texture took the slow way any more. The three in bold used no test setting: this is the first time I have seen the real fault in this game. Not measured: how
 fast a race runs after a real change. I therefore do not promise full speed there.
+
+## 2026-12-26 · The setup prepares the graphics card
+
+At the first start the graphics driver compiles the shaders for 1x to 4x, and the window stays black meanwhile. The setup now does this at its end: it runs two pictures
+without a window, and the driver keeps the result. The step comes from my [Kaido Battle 2](https://github.com/PipeKnight/kaido-battle-2) port (commit e166743). US disc, Linux, RTX 4000 SFF Ada, a very busy
+computer, each time with an empty shader cache:
+
+| First start | First picture after | Compiling, for each of the four resolutions |
+| --- | --- | --- |
+| Without the step | 30.8 and 29.4 s | 6 to 8 s |
+| After the step, which took 29 and 27 s | 3.6 and 2.8 s | less than 0.1 s |
+
+- **No usable card:** a fresh setup from the finished AppImage says that the card was not prepared, and finishes. The game then starts with the software renderer. A test
+  in `tests/test_tools.py` covers a program that is missing, one that fails, and a run without a card. After 180 seconds the step gives up.
+- Seen only on Linux with an NVIDIA card. Whether other drivers, Windows and macOS keep the shaders is not tested. After a driver update the wait comes back once.
