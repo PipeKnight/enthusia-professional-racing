@@ -731,3 +731,20 @@ Found in WRC 3: a program without a terminal that ended only the first process o
 from my [WRC 3](https://github.com/PipeKnight/wrc-3) port ties the compiler, the preparation and the graphics card step to the setup: a small watcher on Linux and macOS, a job object on Windows.
 A new test in `tests/test_tools.py` kills a made-up setup and waits for everything it started to end. In this game the setup itself was not ended on purpose, and
 no full setup has run with this change yet. A launcher that ends only the Windows EXE still leaves the setup below it running.
+
+## 2026-12-26 · The disc check of the Windows EXE
+
+The EXE takes a quick look at the disc before the setup begins. In my Battle Gear 3 port that look refused every right disc, because it searched only the first 1,024 sectors.
+Until now it had not seen a real disc in this project either, so the published EXE of 0.1.2 was run as it is, under Wine 9 with Wine's own .NET:
+
+| Image | 0.1.2 as published | For 0.1.3 |
+| --- | --- | --- |
+| US disc | accepted, the setup begins to translate and compile | accepted |
+| European disc | accepted, the setup begins to translate and compile | accepted |
+| Another game's disc | refused | refused, and the message names that disc's program and version |
+| A file that is no disc | refused | refused |
+| Made-up discs of both editions, `SYSTEM.CNF` behind sector 3,000 | refused | accepted |
+
+So the published version is right for both discs. For 0.1.3 the EXE reads the disc's directory, as in [Battle Gear 3](https://github.com/PipeKnight/battle-gear-3) (commit df2c7df), so that the place of the file no
+longer matters. The last column was tested with `packaging/Launcher.cs` compiled under Wine, not with a finished package. The package build on Windows now repeats the check with the made-up discs.
+The setups under Wine were stopped after they had begun; the build tools were already in place there, so their download was not tested. The EXE's window did not run.

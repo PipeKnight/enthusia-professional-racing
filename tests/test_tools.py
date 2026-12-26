@@ -28,14 +28,16 @@ def record(name, lba, size, flags=0):
     return bytes(data)
 
 
-def sectors(serial=b"SLUS_209.67", elf=b"\x7fELF" + bytes(100)):
+def sectors(serial=b"SLUS_209.67", elf=b"\x7fELF" + bytes(100), gap=0):
+    """gap: sectors in front of SYSTEM.CNF, where a real disc may have large files. That directory gives its size in bytes, not in whole sectors."""
     cnf = b"BOOT2 = cdrom0:\\" + serial + b";1\r\nVER = 1.01\r\nVMODE = NTSC\r\n"
     volume = bytearray(2048)
     volume[:6] = b"\x01CD001"
-    struct.pack_into("<I", volume, 80, 21)
-    volume[156:156 + 34] = record(b"\0", 18, 2048, 2)
-    folder = record(b"\0", 18, 2048, 2) + record(b"\1", 18, 2048, 2) + record(b"SYSTEM.CNF;1", 19, len(cnf)) + record(serial + b";1", 20, len(elf))
-    return [*[bytes(2048)] * 16, bytes(volume), bytes(2048), *(d.ljust(2048, b"\0") for d in (folder, cnf, elf))]
+    struct.pack_into("<I", volume, 80, 21 + gap)
+    folder = record(b"\0", 18, 2048, 2) + record(b"\1", 18, 2048, 2) + record(b"SYSTEM.CNF;1", 19 + gap, len(cnf)) + record(serial + b";1", 20 + gap, len(elf))
+    volume[156:156 + 34] = record(b"\0", 18, len(folder) if gap else 2048, 2)
+    folder, cnf, elf = (d.ljust(2048, b"\0") for d in (folder, cnf, elf))
+    return [*[bytes(2048)] * 16, bytes(volume), bytes(2048), folder, *[bytes(2048)] * gap, cnf, elf]
 
 
 class Discs(unittest.TestCase):

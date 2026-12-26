@@ -44,14 +44,26 @@ class Launcher {
                 };
                 string volume = read(16);
                 if (volume.Length < 6 || volume.Substring(1, 5) != "CD001") continue;
-                for (int lba = 17; lba < 1024; ++lba) {
-                    var boot = Regex.Match(read(lba), @"BOOT2\s*=\s*cdrom0:\\?(SLUS_209\.67|SLES_531\.25)", RegexOptions.IgnoreCase);
-                    if (boot.Success) {
-                        serial = boot.Groups[1].Value.ToUpperInvariant().Replace("_", "-").Replace(".", "");
-                        return null;
-                    }
+                // The root directory says where SYSTEM.CNF is, wherever that may be. The size need not be whole sectors. As in my Battle Gear 3 port (df2c7df).
+                read(16);
+                int root = BitConverter.ToInt32(sector, 158), size = BitConverter.ToInt32(sector, 166), config = -1;
+                for (int part = 0; part < Math.Min((size + 2047) / 2048, 64) && config < 0; ++part) {
+                    read(root + part);
+                    for (int at = 0; at + 33 < sector.Length && sector[at] > 33 && at + sector[at] <= sector.Length; at += sector[at])
+                        if (sector[at + 32] >= 10 && at + 43 <= sector.Length &&
+                            Encoding.ASCII.GetString(sector, at + 33, 10).ToUpperInvariant() == "SYSTEM.CNF") config = BitConverter.ToInt32(sector, at + 2);
                 }
-                return "This is another disc. Expected Enthusia Professional Racing, USA SLUS-20967 or Europe SLES-53125.";
+                if (config <= 0) return "This image has no SYSTEM.CNF, so it is not a complete PlayStation 2 game disc.";
+                string start = read(config);
+                Match right = Regex.Match(start, @"BOOT2\s*=\s*cdrom0:\\?(SLUS_209\.67|SLES_531\.25)", RegexOptions.IgnoreCase);
+                if (right.Success) {
+                    serial = right.Groups[1].Value.ToUpperInvariant().Replace("_", "-").Replace(".", "");
+                    return null;
+                }
+                // Name what is there: a report with this line tells which disc it was.
+                Match boot = Regex.Match(start, @"BOOT2\s*=\s*([\x21-\x7e]{1,60})"), version = Regex.Match(start, @"VER\s*=\s*([\x21-\x7e]{1,20})");
+                return "This disc starts " + (boot.Success ? boot.Groups[1].Value : "no PlayStation 2 program") + ", version " +
+                    (version.Success ? version.Groups[1].Value : "not named") + ". Expected Enthusia Professional Racing, USA SLUS-20967 or Europe SLES-53125, version 1.01.";
             }
         }
         return "This file is not a PlayStation 2 disc image (.iso, or .bin with raw sectors).";
