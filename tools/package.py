@@ -28,6 +28,7 @@ PROFILE = ROOT / "recomplauncher.json"
 PACKAGING = ROOT / "packaging"
 FOLDERS = ("cmake", "runtime", "recomp", "host", "tests")  # of the runtime
 TOOLS = ("tools/backend.py", "tools/build.py", "tools/controls.py", "tools/desktop.py", "tools/disc.py", "tools/together.py",
+         *(f"third_party/gamecontrollerdb/{name}" for name in ("gamecontrollerdb.txt", "LICENSE", "COMMIT")),
          "tools/linux_tools.py", "tools/linux-sdk.explicit",
          *(f"tools/{name}" for name in ENTRIES.values()), *(f"tests/{name}.route" for name in (*ROUTES, EUROPE)))
 
@@ -92,7 +93,7 @@ def support(dest, work):
         if os.name == "nt":
             (dest / "portable.ps1").write_text(portable_installer(source), encoding="utf-8-sig")
     for name in ("LICENSE", "patches/LICENSE", *TOOLS):
-        (dest / name).parent.mkdir(exist_ok=True)
+        (dest / name).parent.mkdir(parents=True, exist_ok=True)
         (dest / name).write_bytes(text(ROOT / name))
     (dest / "VERSION").write_text(VERSION + "\n", newline="\n")
 

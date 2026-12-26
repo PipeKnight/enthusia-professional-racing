@@ -75,15 +75,17 @@ def main():
         subprocess.run(["cmake", "--build", work / "build", "-j", str(args.jobs), "--target", "ps2padtest", *tests], check=True)
         for test in tests:
             subprocess.run([work / ("build/" + test + desktop.EXE)], cwd=work, check=True, timeout=120)
+        listed = support / "third_party/gamecontrollerdb/gamecontrollerdb.txt"  # every 8BitDo entry of the list
         # Each layout as it is, then this game's own settings. The wheel test expects plain pedals; the pedal ranges have their own test.
         for layout, extra in (("classic", {}), ("racing-triggers", {}), ("wheel", {}),
                               ("racing-triggers", {"PS2_PAD_PEDAL_RANGE": controls.PEDAL_RANGE}), ("wheel", {"PS2_PAD_WHEEL_CURVE": controls.STICK_CURVE}),
-                              ("classic", {"PS2_PAD_STICK_CURVE": controls.STICK_CURVE})):
-            test = subprocess.run([work / ("build/ps2padtest" + desktop.EXE)], cwd=work, timeout=120, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                              ("classic", {"PS2_PAD_STICK_CURVE": controls.STICK_CURVE}),
+                              ("classic", {"PS2_PAD_LIST": str(listed), "PS2_PAD_LIST_PLATFORM": "Windows"})):
+            test = subprocess.run([work / ("build/ps2padtest" + desktop.EXE)], cwd=work, timeout=240, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                   text=True, errors="replace", env=dict(env, PS2_PAD_PROFILE=layout, **extra))
             if test.returncode:
                 raise SystemExit(f"Controller test, {layout} {extra}: exit {test.returncode}\n{test.stdout[-3000:]}")
-        print("Package: controller tests passed for the classic, racing trigger and wheel layouts, this game's pedal ranges, its wheel curve and the left stick setting")
+        print("Package: controller tests passed for the classic, racing trigger and wheel layouts, this game's pedal ranges, its wheel curve, the left stick setting and the list of controllers")
 
 
 if __name__ == "__main__":

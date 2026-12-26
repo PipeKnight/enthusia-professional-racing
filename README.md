@@ -42,7 +42,7 @@ logs are kept in the data folder: `%LOCALAPPDATA%\EnthusiaRecomp`, `~/.local/sha
 `~/Library/Application Support/EnthusiaRecomp`.
 
 - **F1**, or Select and Start together, opens the menu: quick saves, picture, resolution, keys, quit.
-- A controller that is not known by its model joins when you press a button on it (from 0.1.4). If its buttons are in the wrong places, F1, Change keys
+- Controllers are known by their model, from 0.1.4 on many more through the community's list. One that is not known joins when you press a button on it. If its buttons are in the wrong places, F1, Change keys
   swaps them. If a pad has an X-input mode, that one is always known.
 - **Steering with a controller:** the game itself ignores the first quarter of the left stick. F1, Left stick (from 0.1.4) offers a small dead zone
   or direct steering instead. The default is the original.
@@ -65,6 +65,10 @@ For the Windows package see [docs/WINDOWS-PACKAGE.md](docs/WINDOWS-PACKAGE.md). 
 captures stay under `local/`, outside Git.
 
 ## Credits
+
+The button layouts of controllers that SDL does not know come from the community's
+[SDL_GameControllerDB](https://github.com/mdqinc/SDL_GameControllerDB) at commit `70f82c2cf9390c3f0add552eb36b60d360c4f91d`, unchanged, under the
+[zlib licence](third_party/gamecontrollerdb/LICENSE).
 
 The runtime and translator are [ps2-native-recomp](https://github.com/exoteric33/ps2-native-recomp)
 (MIT) by exoteric33 at a pinned revision, with the changes in [patches/](patches/order.txt), most of them shared with our

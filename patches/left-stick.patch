@@ -73,7 +73,7 @@ index bebddbb..bffcf35 100644
  const char *action_name(int action);  // the word used in keys.ini
  
 diff --git a/host/pad_test.cpp b/host/pad_test.cpp
-index d6cb51f..d3a5d62 100644
+index 745485c..633b483 100644
 --- a/host/pad_test.cpp
 +++ b/host/pad_test.cpp
 @@ -15,6 +15,8 @@
@@ -85,8 +85,8 @@ index d6cb51f..d3a5d62 100644
  
  #include <algorithm>
  #include <cmath>
-@@ -561,6 +563,80 @@ void test_unknown_pads(bool classic) {
-     unplug_unknown(phantom);
+@@ -630,6 +632,80 @@ int test_list(const std::string &path) {
+     return g_failed ? 1 : 0;
  }
  
 +// PS2_PAD_STICK_CURVE and the quick menu's "Left stick" (host/stick_feel.hpp): what a controller sends, and what the game makes of it.
@@ -166,7 +166,7 @@ index d6cb51f..d3a5d62 100644
  int main() {
      std::setvbuf(stdout, nullptr, _IONBF, 0);
      SDL_SetMainReady();
-@@ -576,6 +652,7 @@ int main() {
+@@ -645,6 +721,7 @@ int main() {
      ps2::iop::sio2::reset();
      if (wheel::enabled()) return test_wheel();
      pump();
@@ -401,7 +401,7 @@ index 0000000..ccfad42
 +
 +}  // namespace stick_feel
 diff --git a/host/window.cpp b/host/window.cpp
-index ceed87e..aadf8b9 100644
+index bc6fa3b..8bab568 100644
 --- a/host/window.cpp
 +++ b/host/window.cpp
 @@ -1,6 +1,7 @@
@@ -412,7 +412,7 @@ index ceed87e..aadf8b9 100644
  #include "stick_map.hpp"
  
  #include "ps2/system.hpp"
-@@ -666,6 +667,7 @@ void load_keys() {
+@@ -671,6 +672,7 @@ void load_keys() {
      for (const std::string &p : problems) std::fprintf(stderr, "[keys] %s, %s\n", g_keys_path.c_str(), p.c_str());
      g_keys = config;
      ps2::mix::headroom_db.store(config.headroom_db, std::memory_order_relaxed);
@@ -420,7 +420,7 @@ index ceed87e..aadf8b9 100644
      if (!g_look_forced && config.look >= 0) g_look = config.look;
      g_keys.look = g_look;
      ps2::set_video_options(static_cast<std::uint32_t>(g_look));
-@@ -981,6 +983,7 @@ void poll_port(int port) {
+@@ -986,6 +988,7 @@ void poll_port(int port) {
      const auto pushed = [](std::uint8_t v) { return v < 0x50 || v > 0xB0; };
      const auto active = [&] { return pressed || pushed(lx) || pushed(ly) || pushed(rx) || pushed(ry); };
      const bool keyboard = active();
@@ -428,7 +428,7 @@ index ceed87e..aadf8b9 100644
      // The trigger layout moves L2 and R2 to Back + bumper. Keep keyboard bits independent.
      static Uint32 select_since[2] = {}, select_tap_until[2] = {};
      static bool select_combo[2] = {};
-@@ -1028,6 +1031,7 @@ void poll_port(int port) {
+@@ -1033,6 +1036,7 @@ void poll_port(int port) {
          };
          trigger(SDL_CONTROLLER_AXIS_TRIGGERLEFT, left_trigger, l2);
          trigger(SDL_CONTROLLER_AXIS_TRIGGERRIGHT, right_trigger, r2);
@@ -436,7 +436,7 @@ index ceed87e..aadf8b9 100644
          stick(pad, SDL_CONTROLLER_AXIS_LEFTX, SDL_CONTROLLER_AXIS_LEFTY, lx, ly);
          stick(pad, SDL_CONTROLLER_AXIS_RIGHTX, SDL_CONTROLLER_AXIS_RIGHTY, rx, ry);
      }
-@@ -1045,6 +1049,7 @@ void poll_port(int port) {
+@@ -1050,6 +1054,7 @@ void poll_port(int port) {
      }
      if (port == 0) wheel_force::poll(g_window, g_menu.is_open() || g_block_input[port], pressed, lx, r2, l2);
      if (port == 0 && wheel::enabled()) l2 = pedal_pressure(true, l2), r2 = pedal_pressure(false, r2), lx = wheel_steering(lx);
@@ -444,7 +444,7 @@ index ceed87e..aadf8b9 100644
      static std::uint64_t last[2] = {~0ull, ~0ull};
      const std::uint64_t state = pressed | (static_cast<std::uint64_t>(rx) << 16) | (static_cast<std::uint64_t>(ry) << 24) | (static_cast<std::uint64_t>(lx) << 32) |
                                  (static_cast<std::uint64_t>(ly) << 40) | (static_cast<std::uint64_t>(l2) << 48) | (static_cast<std::uint64_t>(r2) << 56);
-@@ -1140,6 +1145,7 @@ void menu_paint(bool show_again = true) {
+@@ -1145,6 +1150,7 @@ void menu_paint(bool show_again = true) {
          v.sharp_next = g_sharp_next;
          v.sharp_locked = g_sharp_locked;
          v.headroom_db = g_keys.headroom_db;
@@ -452,7 +452,7 @@ index ceed87e..aadf8b9 100644
      v.fullscreen = fullscreen::is_on(g_window);
          if (g_menu.on_keys_page()) {
              for (int a = 0; a < keymap::kChangeableCount; ++a) v.key_rows.push_back({keymap::action_label(a), keymap::keys_text(g_keys, a)});
-@@ -1215,6 +1221,7 @@ void open_menu(const char *why) {
+@@ -1220,6 +1226,7 @@ void open_menu(const char *why) {
      reload_keys_if_changed();
      g_note_text.clear();
      g_key_note.clear();
@@ -460,7 +460,7 @@ index ceed87e..aadf8b9 100644
      g_menu.open();
      g_menu.set_key_rows(keymap::kChangeableCount);
      g_menu_hold.store(true, std::memory_order_release);
-@@ -1401,6 +1408,12 @@ void menu_command(quickmenu::Command c, int step) {
+@@ -1406,6 +1413,12 @@ void menu_command(quickmenu::Command c, int step) {
          rewrite_keys_file([](const std::string &text) { return keymap::with_headroom(text, g_keys.headroom_db); }, "mix headroom");
          set_notice(g_keys.headroom_db ? "Quieter mix to protect loud peaks" : "Original mix volume");
          break;

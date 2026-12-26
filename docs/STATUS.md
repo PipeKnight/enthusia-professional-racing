@@ -837,3 +837,10 @@ the steering that the game made of it:
 
 To the left it is the same within one step of the table. `ps2padtest` checks both players, a refused value, and that keyboard, right stick and up and down do not change. In a real window the menu line switched and the choice was there
 again at the next start. The way it feels in the hand is not tested, and a worn stick that does not return to the middle may steer a little with "direct".
+
+**The community's list of button layouts** (for 0.1.4; `pad-list.patch` unchanged from my [Wangan Midnight](https://github.com/PipeKnight/wangan-midnight) port, a35e719). A controller that SDL has no layout for is looked up in
+[SDL_GameControllerDB](https://github.com/mdqinc/SDL_GameControllerDB) first; the usual layout by shape is for those that are not there either. The test tries all 71 entries of 8BitDo for Windows on virtual controllers, each button,
+stick and trigger alone: 152 checks passed. No real controller was tried.
+
+**A lost controller costs less time.** `pad-ports.patch` now has the switch `PS2_PAD_EMPTY` from the same port. This game does not pause when it sees an empty port, it only needs time to set the controller up again. With the
+controller gone for 60 frames at the start of a race and the accelerator pressed again right after, the car did 11 mph 150 frames after the controller went without the switch and 33 mph with it. So the game never sees the port empty.

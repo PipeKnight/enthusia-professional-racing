@@ -4,7 +4,7 @@ In preparation, not released. Changes since [0.1.3](RELEASE-0.1.3.md):
 
 - **Folder names on Linux:** the setup now works in folders with brackets, an apostrophe, `&`, a colon or a comma in their path. A semicolon still does not work.
 - **Saving:** the game copies the memory card in small parts before it writes the file. Before, it copied all of it at once about a second after a save, which can be a short hitch on a slow computer.
-- **Controllers:** one that the game does not know by its model is no longer ignored. Press a button on it and it joins. Wrong buttons can be swapped under F1, Change keys.
+- **Controllers:** many more models get their right button layout at once, from the list that the community keeps. One that is not on the list is no longer ignored: press a button on it and it joins. Wrong buttons can be swapped under F1, Change keys.
 - A controller that was unplugged or fell asleep comes back to the same player. F1, Change keys, Gamepad buttons has a new last line that swaps the players.
 - On Windows, no empty console window stays beside the game when RecompLauncher starts it. It can still flash for a moment.
 - **Steering:** the game ignores the first quarter of the left stick. F1 has a new line, Left stick, with a small dead zone or direct steering. The default stays as on the PS2.
