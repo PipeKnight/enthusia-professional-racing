@@ -19,7 +19,7 @@ Everything was tested with programs that press the buttons, on Linux and without
 | Setup | From the Linux AppImage of 0.1.2 with the US disc, and with 0.1.3 as an update over 0.1.2 with memory card and keys kept. The European disc with an AppImage shortly before 0.1.2. The code of 0.1.3 with the US disc and only the programs that SteamOS has, but not on a real SteamOS. A start with each setting for RecompLauncher (0.1.0) |
 | Speed | Measured at the start of a race with six cars, on Linux with a fast graphics card (RTX 4000 SFF Ada): four slow processor cores (E-cores at 3.5 GHz) hold 60 pictures a second up to 4x, two up to 2x. Weak graphics cards were not measured |
 | Not tested by hand | Screen, sound from speakers, real controllers and wheels |
-| Not tested on a real computer with a disc | Windows and macOS. Under Wine on Linux the Windows program accepts both discs, and its files set the game up and start it; its window did not run there. The macOS package is only built, and tested with a made-up program |
+| Not tested on a real computer with a disc | A race on Windows, and macOS. On a Windows 11 PC the program set the European disc up and showed the language menu; nobody played there. The macOS package is only built, and tested with a made-up program |
 | Not seen | The courses that are locked at first, later parts of the career, Driving Revolution from stage 3 on |
 
 [Status](docs/STATUS.md) names the evidence, [acceptance](docs/ACCEPTANCE.md) what is open, and [launcher features](docs/LAUNCHER.md) what

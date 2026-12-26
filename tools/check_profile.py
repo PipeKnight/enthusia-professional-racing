@@ -50,9 +50,9 @@ def main():
     cards = set()
     for setting in [{"id": "none", "choices": [{"label": "defaults", "args": []}]}, *profile["settings"]]:
         for choice in setting["choices"]:
-            before = set((data / "logs").glob("*.log")) if (data / "logs").exists() else set()
+            before = set((data / "logs").glob("2*.log")) if (data / "logs").exists() else set()
             result = call([*fill(profile["start"]["args"]), *choice["args"], "--api", "software", "--frames", str(args.frames)])
-            log, = set((data / "logs").glob("*.log")) - before
+            log, = set((data / "logs").glob("2*.log")) - before  # not the setup's own logs
             text = log.read_text(errors="replace")
             assert not result.returncode and f"stopped after {args.frames} frames" in text, (choice, result.stdout[-1500:], text[-1500:])
             cards.update(re.findall(r"card in slot 1: (.+\.ps2)", text))

@@ -16,7 +16,8 @@
   },
   "start": {
     "program": ["Enthusia-Windows-x64.exe", "Enthusia-Linux-x64.AppImage", "AppRun", "Enthusia.app"],
-    "args": ["--direct", "--disc", "{input:game}", "--data-dir", "{data}", "--setup-dir", "{data}/cache/setup"]
+    "args": ["--direct", "--disc", "{input:game}", "--data-dir", "{data}", "--setup-dir", "{data}/cache/setup"],
+    "opens": "game"
   },
   "settings": [
     {

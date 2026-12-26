@@ -811,3 +811,11 @@ line it adds or removes is the same. A lost controller comes back to its own pla
 
 In the running game (US disc, start in Rev City, software renderer, a virtual controller), the controller was pulled out just after the start, once for 400 frames and once for 10. This game does not pause then: the race goes on and the
 car rolls without throttle. After the controller is back, Start opens the pause menu, it closes again, and the car accelerates as usual. Not tried: real controllers, the second player, and the European disc.
+
+**On a real Windows PC** (26 December 2026). Windows 11, RTX 4070, the published EXE of 0.1.2 and then 0.1.3 over the same data, European disc. The setups took 1,005 and 911 seconds with four compile jobs at low priority. Every start
+showed the Konami logo and the language menu. Nobody played, so races, sound, controllers and speed on Windows are still open there. The antivirus program's live check was off on this PC, so a block by it is not covered.
+
+**Started by RecompLauncher on Windows** (for 0.1.4). RecompLauncher does not hide the console of a game that it starts, and the EXE is a console program, so an empty console window stood beside the game. With `--direct` and a console
+that nobody else uses, the EXE now lets go of it and passes messages and exit code on. The change is the one from [Wangan Midnight](https://github.com/PipeKnight/wangan-midnight) (commit ea6e309). Checked under Wine with a made-up game
+that shows a window and ends with an error: the EXE of 0.1.2 had its console on the screen in all 58 looks at the list of windows while the game was open, the new one in none of 57. Both pass the error on. The setup, a double-click
+and a start from a terminal keep their console.
