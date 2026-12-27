@@ -201,6 +201,8 @@ def warm_card(slot, command, compiler, api="auto"):
     progress(0.99, "Preparing the graphics card")
     env = environment(slot, compiler, api)
     env.update(SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy", PS2_NO_SDL_PICTURE="1")  # no window, but the card draws
+    if sys.platform == "darwin":
+        env["PS2_SDL_RENDERER"] = "1"  # SDL has no Metal window without a screen; the card's programs are made all the same
     log = slot / "warm-card.log"
     try:
         with tempfile.TemporaryDirectory(dir=slot, ignore_cleanup_errors=True) as temp, log.open("wb") as stream:

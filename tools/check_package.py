@@ -75,6 +75,8 @@ def main():
         # Basic Render Driver: there the software renderer has to draw. The second round takes that driver all the same, to see what it does; its result is only shown.
         card = desktop.environment(work, compiler, "auto")
         card.update(PS2_PEEK="101000,4", SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy", PS2_NO_SDL_PICTURE="1")
+        if sys.platform == "darwin":
+            card["PS2_SDL_RENDERER"] = "1"  # SDL has no Metal window without a screen
         for name, extra in (("own choice", {}), *((("software adapter", {"PS2_GPU_SOFTWARE_ADAPTER": "1"}),) if os.name == "nt" else ())):
             log = work / f"{name}.log"
             try:
