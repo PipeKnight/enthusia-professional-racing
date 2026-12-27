@@ -863,6 +863,36 @@ brightness of the road differ.
 | Two players in Rev City, two virtual controllers | 65 |
 
 Tsukuba's road shines in the sun, and in some corners more so the wider the view is: a piece of road had a brightness of 57 of 255 at 4:3 and 93 at 16:9 in the clearest case, and the same in most pictures. Other courses, the career
-and the car views in the menus were not looked at. On the European disc the same three values are 1.0 in the boot program; its picture at 16:9 was not looked at yet.
+and the car views in the menus were not looked at. On the European disc the same three values are 1.0 in the boot program. Its picture at 16:9 was looked at in the menus, at the start in Rev City and along
+a wall there: more at both sides, the same drive with the same times and speeds.
 
 **Without the option nothing changes.** The five recorded laps of `tools/check_laps.py`, now with the written 1.0 values, give the stored pictures again.
+
+## 2026-12-27 · The sun in the picture
+
+A player with a Ryzen 7 5800X and an RX 6900 XT saw slow seconds in groups at 4x. They come from the sun. While it is in view, the game reads 8 x 8 values of the depth buffer back at the end of every picture (192 bytes; is
+something in front of the sun?) and looks at them in its next picture. The program waited for the drawing thread and for the whole graphics card at each of these reads, up to once per picture.
+
+`patches/late-depth.patch` moves the wait: the read is noted and copied on the card in its place among the drawing, and the function that looks at the values waits for them when it starts. Which function, where the values lie and how many
+there are stand in `tools/build.py` for both discs. `tools/depth_reads.py` found them: `depth_reads.py PROGRAM` lists the functions that turn the bus towards main memory and their callers, `depth_reads.py PROGRAM ADDRESS SIZE` every function
+that forms an address in the values. On both discs it is a single one.
+
+| Rev City, 4x, window, eight short runs each in turn | before | now |
+|---|---|---|
+| sun in the picture, median time per picture | 34.7 ms | 24.8 ms |
+| no sun | 22.5 ms | 22.6 ms |
+
+The machine was busy with other work: compare the columns, the times themselves say nothing about a player's computer.
+
+**Checked on the American disc**, with `PS2_LATE_DEPTH=test`, which fills the place with A5 until the values are there, against `PS2_LATE_DEPTH=0`, which waits at the read as before. All with the drawing thread (`PS2_THREADS=1`): a run
+without a window has none and then the patch does nothing, so the usual comparison of the laps does not test it.
+
+- The whole state in the middle of a read, just before the values are used, and 950 pictures later: the same without a card, and at 1x and 4x on a card, except for bytes that nothing uses. One is the upper half of register v0, which keeps
+  the A5 of the last quadword read. The other is a buffer for one pixel whose fill count is 0; it differs only on the card.
+- A state saved between the read and the use waits for the values. Going on from it gives the same pictures and, 950 pictures later, the same state (without a card).
+- Hardware breakpoints on all 192 bytes during 100 pictures with the sun: only the read-back itself and that one function touch them.
+- The five laps from power-on, on a card at 1x: all 560 pictures are the same with the old and with the late wait. The sun is read in Tsukuba and Mirage Crossing. (With the drawing thread the laps cannot be compared under
+  `PS2_TEST_DRAW_EVERY`: what is left out then changes from run to run, also with the old wait. `tools/check_laps.py --gs vulkan --env PS2_TEST_DRAW_EVERY=0` draws everything.)
+- European disc, 15,000 pictures from power-on into a race in Rev City, on a card at 1x: all 300 pictures compared are the same, the state too except for that one-pixel buffer. More than 150 reads came late. (The recorded steering ends at a wall, so it is not a whole lap.)
+
+Not checked: AMD and Intel cards and Direct3D 12.

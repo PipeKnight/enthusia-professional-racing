@@ -120,3 +120,4 @@ pad-layout.patch
 pad-ports.patch
 pad-list.patch
 left-stick.patch
+late-depth.patch
