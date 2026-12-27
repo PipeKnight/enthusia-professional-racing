@@ -931,3 +931,17 @@ The load of the card is left out on purpose: the figure in the title is an estim
 
 **The sun once more**, with this build, because one long run seemed to contradict the first measurement. Again eight short runs each in turn at 4x: 53.8 ms for a picture with the old wait and 31.4 ms with the late one while the sun is in
 view (the slowest late run 35.7, the fastest old one 48.2), 23.8 and 22.5 ms without the sun. The machine was busier than the first time; only the comparison counts.
+
+## 2026-12-27 · Release 0.1.4
+
+Version 0.1.4 was built by the [workflow](../.github/workflows/packages.yml) from commit 096cdf5 and published on 27 December 2026. The finished files were checked before that:
+
+- **All six files** fit their checksums and hold the same runtime sources and tools on all three systems. The EXE and the AppImage name themselves 0.1.4.
+- **The EXE under Wine**, with Wine's own .NET: it accepts both real discs and begins both setups, until the compiler runs. It refuses another game's disc by name, and a file that is no disc.
+- **The AppImage as an update over 0.1.3**, with a saved career and a changed `keys.ini`: the setup ran by itself, 54 vector programs were ready, and the new build replaced the former one. The game ran 1,500 frames in full screen on a
+  virtual screen and said "Load successful". Card and keys stayed the same. This ran with the files of commit 18b4e43, which name themselves 0.1.4-dev; what is inside is the same except for the version, the build date and marks that
+  compilers and the Mac's signature set anew in each build.
+- **A Linux package of commit 72d2637**, one correction of a note on the screen earlier: the whole setup with each disc, and with the US disc a start with every setting for RecompLauncher.
+- **GitHub's machines** built and started the packages of all three systems without game data, the Mac with Metal.
+
+Not tested with the finished files: writing a save, the EXE's window and its download of the build tools, a race on a real Windows PC, macOS with a disc, SteamOS, AMD and Intel cards, the start through RecompLauncher, and playing by hand.
