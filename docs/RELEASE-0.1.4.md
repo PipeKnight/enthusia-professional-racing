@@ -10,3 +10,5 @@ In preparation, not released. Changes since [0.1.3](RELEASE-0.1.3.md):
 - **Widescreen:** `--widescreen`, or Picture format in RecompLauncher, shows 16:9 with more to see at both sides, also for two players. The race display and the menus are stretched. Off by default.
 - **Steering:** the game ignores the first quarter of the left stick. F1 has a new line, Left stick, with a small dead zone or direct steering. The default stays as on the PS2.
 - **Sun in the picture:** the game checks in every picture whether something hides the sun, and the program waited for the graphics card each time. It no longer does, so the slow seconds with the sun in view get shorter, most of all at high resolutions. Measured on one NVIDIA card.
+- **Windows, start:** on a computer whose graphics chip has neither Direct3D 12 nor Vulkan, such as the Intel HD Graphics 4400 of 2013, the game crashed before it began. It starts now and says over the picture what is missing. Without such
+  a card it is too slow to play.

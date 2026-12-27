@@ -899,3 +899,19 @@ without a window has none and then the patch does nothing, so the usual comparis
 - European disc, 15,000 pictures from power-on into a race in Rev City, on a card at 1x: all 300 pictures compared are the same, the state too except for that one-pixel buffer. More than 150 reads came late. (The recorded steering ends at a wall, so it is not a whole lap.)
 
 Not checked: AMD and Intel cards and Direct3D 12.
+
+## 2026-12-27 · A computer without a usable graphics card
+
+A player with an i3-4005U (Intel HD Graphics of 2013) could not start 0.1.3 on Windows. Intel [took Direct3D 12 out](https://www.intel.com/content/www/us/en/support/articles/000057520/processors.html) of the driver for this chip
+because of a security hole, and there is no Vulkan for it on Windows. What is left is Microsoft's Basic Render Driver, a graphics card that a program only plays. The runner took it as a last resort and crashed inside
+`d3d10warp.dll` while it built the draw programs, before the game started. The log ends there, so the call is most likely the one that creates a compute pipeline; it was not reproduced yet.
+
+`patches/no-software-card.patch` passes over such a card as if there were none, also when `--api` asks for one. The runner's own software renderer draws, and a note over the picture names the cause for 12 seconds. The setup says it too.
+
+- Checked on Linux in a window: no driver at all, a software driver (lavapipe), the same asked for by name, and with a controller plugged in at the same time. Each start ran to its end with the note. With `PS2_GPU_SOFTWARE_ADAPTER=1`
+  the runner takes the software driver as before. A real card is used as before.
+- `tools/check_package.py` now starts the runner the way a player does, without choosing an API. The machines that build the Windows package have the Basic Render Driver, so each package shows that this start works. There it also starts once
+  with that driver allowed and prints what happens.
+
+**It is too slow to play like that.** In a race with six cars the software renderer needs about 600 million processor cycles for a picture (E-cores of an i5-13500, 300 pictures; lavapipe: about 1,000 million), nearly all in one thread.
+Two cores at 1.7 GHz have 3,400 million a second in all: at best 5 pictures a second instead of 60. This is counted in cycles, not measured on such a computer.
