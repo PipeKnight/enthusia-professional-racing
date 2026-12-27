@@ -122,3 +122,4 @@ pad-list.patch
 left-stick.patch
 late-depth.patch
 no-software-card.patch
+slow-seconds.patch

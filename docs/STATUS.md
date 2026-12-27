@@ -918,3 +918,13 @@ ran on. So it also depends on the version of Windows or on the processor.
 
 **It is too slow to play like that.** In a race with six cars the software renderer needs about 600 million processor cycles for a picture (E-cores of an i5-13500, 300 pictures; lavapipe: about 1,000 million), nearly all in one thread.
 Two cores at 1.7 GHz have 3,400 million a second in all: at best 5 pictures a second instead of 60. This is counted in cycles, not measured on such a computer.
+
+**A line in the log for each slow second** (`patches/slow-seconds.patch`, for 0.1.4). A second below 95 % of the speed writes the load of the processor, and how often and how long the program waited for values that the game reads back from
+the card. Two players saw slow stretches at 4x, one with an RX 6900 XT, one with an RX 7600, and the log could not say why. The sun explains the first. For the second (25 to 34 pictures a second for 20 seconds) it is likely, because the
+old wait gave about 29 at 4x on the card used here, but not proven.
+
+Seen on a card at 4x with the sun in the picture: with the old wait each such second has a wait for every picture, 38 to 43 of them; the late wait has them too, but waits less than half as long. Without the sun there are none.
+The load of the card is left out on purpose: the figure in the title is an estimate from a few steps and showed 2 % where the card was working.
+
+**The sun once more**, with this build, because one long run seemed to contradict the first measurement. Again eight short runs each in turn at 4x: 53.8 ms for a picture with the old wait and 31.4 ms with the late one while the sun is in
+view (the slowest late run 35.7, the fastest old one 48.2), 23.8 and 22.5 ms without the sun. The machine was busier than the first time; only the comparison counts.

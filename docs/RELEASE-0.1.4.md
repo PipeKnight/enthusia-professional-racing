@@ -12,3 +12,4 @@ In preparation, not released. Changes since [0.1.3](RELEASE-0.1.3.md):
 - **Sun in the picture:** the game checks in every picture whether something hides the sun, and the program waited for the graphics card each time. It no longer does, so the slow seconds with the sun in view get shorter, most of all at high resolutions. Measured on one NVIDIA card.
 - **Windows, start:** on a computer whose graphics chip has neither Direct3D 12 nor Vulkan, such as the Intel HD Graphics 4400 of 2013, the game crashed before it began. It starts now and says over the picture what is missing. Without such
   a card it is too slow to play.
+- **Log:** a second that runs too slowly leaves a line that says what the program was waiting for. If the game slows down for you, please send the log.
