@@ -900,6 +900,9 @@ without a window has none and then the patch does nothing, so the usual comparis
 
 Not checked: AMD and Intel cards and Direct3D 12.
 
+Known and left for the next version: if a quick save is loaded in the few instructions between the start of the game's read and its first value, the copy's buffer stays in use, and the sun may then shine through things until the next start.
+The game itself cannot get there: its function reads all 192 bytes, or gives up only after 16.7 million looks at a transfer that never ends. Found by reading the program of both discs, not seen in a run.
+
 ## 2026-12-27 · A computer without a usable graphics card
 
 A player with an i3-4005U (Intel HD Graphics of 2013) could not start 0.1.3 on Windows. Intel [took Direct3D 12 out](https://www.intel.com/content/www/us/en/support/articles/000057520/processors.html) of the driver for this chip

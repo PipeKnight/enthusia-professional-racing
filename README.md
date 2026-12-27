@@ -2,7 +2,7 @@
 
 An independent port of Enthusia Professional Racing (Konami, 2005) for PlayStation 2. It compiles the game on your computer from your
 own disc and runs it in a window. It works with the US disc `SLUS-20967` and the European disc
-`SLES-53125`, both in version 1.01 of the game. The current version of the port is [0.1.3](docs/RELEASE-0.1.3.md).
+`SLES-53125`, both in version 1.01 of the game. The current version of the port is [0.1.4](docs/RELEASE-0.1.4.md).
 
 Finished versions are on the [Releases](https://github.com/PipeKnight/enthusia-professional-racing/releases) page. **The port has not been tested by hand yet**; the table below says what was tested and how.
 
@@ -16,7 +16,7 @@ Everything was tested with programs that press the buttons, on Linux and without
 | --- | --- |
 | Seen working | One lap on each of the six courses that are open at first, a career race won, saved and still there after a restart, the first two stages of Driving Revolution |
 | European disc | Menus in English, one lap of Rev City to the result table, a career saved and loaded after a restart. The other languages and courses were not tried |
-| Setup | From the Linux AppImage of 0.1.2 with the US disc, and with 0.1.3 as an update over 0.1.2 with memory card and keys kept. The European disc with an AppImage shortly before 0.1.2. The code of 0.1.3 with the US disc and only the programs that SteamOS has, but not on a real SteamOS. A start with each setting for RecompLauncher (0.1.0) |
+| Setup | For 0.1.4 from the Linux package with each disc, with a start with each setting for RecompLauncher (US disc), and from the AppImage as an update over 0.1.3 with memory card and keys kept. The code of 0.1.3 with the US disc and only the programs that SteamOS has, but not on a real SteamOS |
 | Speed | Measured at the start of a race with six cars, on Linux with a fast graphics card (RTX 4000 SFF Ada): four slow processor cores (E-cores at 3.5 GHz) hold 60 pictures a second up to 4x, two up to 2x. Weak graphics cards were not measured |
 | Not tested by hand | Screen, sound from speakers, real controllers and wheels |
 | Not tested on a real computer with a disc | A race on Windows, and macOS. On a Windows 11 PC the program set the European disc up and showed the language menu; nobody played there. The macOS package is only built, and tested with a made-up program |
@@ -36,7 +36,7 @@ has to draw the picture, and that is too slow to play.
 | Linux x64 | `Enthusia-Linux-x64.AppImage` or `.tar.gz` | Python 3.10+ and curl; the first start downloads the build tools if the system lacks them |
 | macOS 15 or later, Apple Silicon | `Enthusia-macOS-arm64.dmg`, or the `.zip` for RecompLauncher | Python 3.10+, Clang, CMake, Ninja, SDL2, for example `brew install cmake ninja sdl2` and Xcode's command line tools |
 
-Start it and choose your disc image. The first start builds the game, which took between 12 and 22 minutes in my tests on a busy computer
+Start it and choose your disc image. The first start builds the game, which took between 12 and 28 minutes in my tests on a busy computer
 and needs about 390 MB, on Windows about 1 GB more for the tools. A Linux system without Clang, CMake, Ninja and the SDL2 development files,
 such as SteamOS, downloads 320 MB of build tools into the data folder; they take 1.5 GB there and change nothing in the system. If the data
 folder's path has characters such as `:` `,` `[` in it, the tools go to `~/.local/share/game-build-tools` instead, because CMake cannot work
