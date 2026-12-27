@@ -58,9 +58,7 @@ the sun, late-depth.patch), or, with few waits and little load on the processor,
      const bool diagnose = readback_log_enabled();
      const auto started = diagnose ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
      wt::Scope s(wt::kWait);
-@@ -6528,6 +6538,7 @@
- bool late_fetch(std::uint8_t *memory) {
-     LateCopy &l = g_late_copy;
+@@ -6530,4 +6540,5 @@
      if (!l.count) return false;
 +    CountWait count;
      wt::Scope s(wt::kWait);

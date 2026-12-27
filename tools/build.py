@@ -17,6 +17,9 @@ EXE = ".exe" if os.name == "nt" else ""
 # While the sun is in the picture the game reads 8 x 8 depth values back and looks at them in its next picture (is the sun hidden?). The
 # function that looks at them, their place in main memory and their size, for patches/late-depth.patch: the program need not wait at the read.
 LATE_DEPTH = {"SLUS_209.67": "1FDD50,4EC8B0,C0", "SLES_531.25": "202B10,4FA450,C0"}
+# The function that turns a player's controller into the driving of a car, for patches/driving-keys.patch: the arrow keys are the pedals only while
+# the game calls it, and move through the menus otherwise.
+DRIVING = {"SLUS_209.67": "146500", "SLES_531.25": "147B58"}
 # Never without -ffp-contract=off: fused operations round differently from the console. The runner compiles vector programs with
 # the instructions it was built for itself (runtime/src/live_build.cpp). As in the Enthusia project (f924e7e).
 FLAGS = {"sse2": "-ffp-contract=off", "sse4.1": "-msse4.1 -ffp-contract=off", "avx2": "-mavx2 -ffp-contract=off"}
@@ -104,6 +107,8 @@ def main():
     command = [build / ("eerecomp" + EXE), elf, "--out", stage]
     if info["program"] in LATE_DEPTH:
         command += ["--late-depth", LATE_DEPTH[info["program"]]]
+    if info["program"] in DRIVING:
+        command += ["--driving", DRIVING[info["program"]]]
     if args.entries:
         command += ["--entries", args.entries]
     report = subprocess.run(command, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)

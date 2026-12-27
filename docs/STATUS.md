@@ -133,7 +133,7 @@ the finished laps in `tests/*.inputs`, replayed from power-on further below). No
 | Marco Strada (night) | Nissan R390 GT1 | **whole lap**, in software and on Vulkan | 2nd of 2, 1:50.329 |
 
 On Marco Strada the R390 spins its rear wheels at full throttle and the test driver then lost it against a fence, from
-which it cannot reverse (Triangle, Circle, L1, L2, R1 and R2, each held alone, do not select reverse). With `--gas=60`
+which it cannot reverse (Triangle, Circle, L1, L2, R1 and R2, each held alone, seemed not to select reverse; found on 27 December: L2 does, once the car stands, see "Keys for driving"). With `--gas=60`
 it drove the lap; `--gas=110` still failed. That run needs the driver itself to be replayed:
 
     python3 tools/probe.py DISC.iso marco --resume CHECKPOINT --frames 16500 --every 150 --pilot --env PS2_TEST_DRAW_EVERY=150 \
@@ -900,8 +900,8 @@ without a window has none and then the patch does nothing, so the usual comparis
 
 Not checked: AMD and Intel cards and Direct3D 12.
 
-Known and left for the next version: if a quick save is loaded in the few instructions between the start of the game's read and its first value, the copy's buffer stays in use, and the sun may then shine through things until the next start.
-The game itself cannot get there: its function reads all 192 bytes, or gives up only after 16.7 million looks at a transfer that never ends. Found by reading the program of both discs, not seen in a run.
+Up to 0.1.4 one fault was left: if a quick save is loaded in the few instructions between the start of the game's read and its first value, the copy's buffer stays in use, and the program ends at the next copy ("Buffer is still mapped").
+The game itself cannot get there: its function reads all 192 bytes, or gives up only after 16.7 million looks at a transfer that never ends. Found by reading the program of both discs, not seen in a run. 1.0.0 corrects it, see below.
 
 ## 2026-12-27 · A computer without a usable graphics card
 
@@ -945,3 +945,60 @@ Version 0.1.4 was built by the [workflow](../.github/workflows/packages.yml) fro
 - **GitHub's machines** built and started the packages of all three systems without game data, the Mac with Metal.
 
 Not tested with the finished files: writing a save, the EXE's window and its download of the build tools, a race on a real Windows PC, macOS with a disc, SteamOS, AMD and Intel cards, the start through RecompLauncher, and playing by hand.
+
+## 2026-12-27 · Keys for driving, the hint at the start and a setup that goes on (for 1.0.0)
+
+**Keys.** The game accelerates only with Cross, brakes only with Square and steers only with the left stick; the D-pad and the right stick do nothing in a race. Up to 0.1.4 this meant Space and B for the pedals beside A and D.
+Now Up or W accelerates and Down or S brakes, but the same keys must also move through the menus. `driving-keys.patch` settles this in the runner: the game calls one function for every picture in which a player drives a car
+(`0x146500` on the US disc, `0x147B58` on the European one), and only within three pictures after such a call the keys count as Cross and Square. In the pause menu the function is not called, so there they only move the selection.
+A `keys.ini` that still holds the old default keys gets the new ones once; one with a changed key stays as it is.
+
+Tested with real key presses in a window on a virtual screen, US disc, in a race in Rev City. The test read what the game stores for the car (`0x376F08`) while each key was held:
+
+| Keys | The game stores |
+| --- | --- |
+| Up, W, Enter | accelerator, full |
+| Down, S, Left Ctrl | brake, full |
+| Left, A, Right, D | steering, growing to the side; also together with the accelerator |
+| Space, Left Shift, E, Q | handbrake, clutch, gear up, gear down |
+
+C changed the view and V the driving display. Escape paused the race; there Up, Down, W and S moved the selection and the game stored nothing for the car. Escape again, or Enter on "Continue", went back to the race with the same view, and Up accelerated at once.
+In the options menu each press moved one line, Enter opened a page and Escape left it.
+
+The European disc, judged by the pictures of a race in Rev City: Up and W accelerate, Down and S brake, Left and D steer, Space sets the handbrake, and the pause menu behaves the same.
+
+**Reverse.** With automatic gears Q (L2) selects reverse once the car stands; the accelerator then drove it backwards at 52 mph, and E (R2) went back to first gear. Holding the brake at a standstill does nothing.
+
+**The hint** "F1: menu and quit" stands at the top for five seconds after the start (`start-hint.patch`, `PS2_START_HINT=0` turns it off).
+
+**The setup** stopped when the vector programs could not be prepared, although the game was already built. Now it says so and goes on, and the game compiles them while it runs. The change and its test come from my port of Wangan Midnight.
+
+**Options without a disc.** The AppImage and the Windows EXE stopped when they were started with options but without `--disc`, although a start without options remembers the image. Now they take that one. The change and its test come from my port of Kaido Battle 2.
+RecompLauncher always names the disc and was not affected.
+
+## 2026-12-27 · A quick save loaded while the sun is read (for 1.0.0)
+
+`late-depth-places.patch` from my port of Rumble Racing gives up a started read cleanly and starts the next one in another buffer. To force the fault I started every read twice. 0.1.4's form ended the program at the first such read, at 1x and at 4x; with the patch all 171 compared
+pictures of a drive in Rev City were the same as with the old way of waiting for the card. Without the forced fault the pictures of the old and the new form are the same too:
+
+| Drive | Pictures compared | Different |
+| --- | --- | --- |
+| Rev City, US disc, 1x and 4x | 171 each | 0 |
+| Tsukuba, US disc | 96 | 0 |
+| Mirage Crossing, US disc | 152 | 0 |
+| Rev City, European disc | 300 | 0 |
+
+The processor time per picture did not grow (medians of five runs each: 40.9 ms before and 41.5 ms after with the sun in view, 38.6 and 40.1 ms without). These runs shared a busy computer, so they only show that nothing became much slower.
+
+## 2026-12-27 · Packages before 1.0.0
+
+A Linux package with the code of 1.0.0 (it names itself 1.0.0-dev), on a virtual screen and with the software renderer:
+
+- **The AppImage as an update over the published 0.1.4**, US disc, started with only `--widescreen`: it found the disc image of the last time, the setup ran by itself, and the new build replaced the former one. A saved career, a quick save made by 0.1.4 and a
+  `keys.ini` with one changed key stayed the same. The quick save loaded, and the game ran on from it into the opening film.
+- **An untouched `keys.ini` of 0.1.4** got the new keys at the next start.
+- **The hint** stood on the black picture before the first logo and was gone when the logo came.
+- **RecompLauncher's profile**, US disc: the setup step refused a wrong file and finished with the real disc, and the game started with every setting.
+- **The European disc**: setup, then a start with a saved career, which loaded. The game then asks for the driving assist, as it always does.
+
+54 vector programs were ready in each setup. Not tested here: a graphics card, the EXE and the Mac package, playing by hand.

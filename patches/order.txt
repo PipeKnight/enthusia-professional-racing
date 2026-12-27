@@ -121,5 +121,8 @@ pad-ports.patch
 pad-list.patch
 left-stick.patch
 late-depth.patch
+late-depth-places.patch
 no-software-card.patch
 slow-seconds.patch
+driving-keys.patch
+start-hint.patch

@@ -188,12 +188,42 @@ class Player(unittest.TestCase):
             self.assertTrue("a step" in text and "Error: a reason" in text and str(path) in out.getvalue(), text)
             self.assertNotIn(str(Path.home()), text)
 
+    def test_choices_keep_their_places(self):
+        """RecompLauncher remembers the position of a choice, not its name. New ones go to the end of the list."""
+        settings = {s["id"]: [c["args"] for c in s["choices"]] for s in json.loads((ROOT / "recomplauncher.json").read_text(encoding="utf-8"))["settings"]}
+        released = {"display": [[], ["--fullscreen"]], "picture-format": [[], ["--widescreen"]], "render-scale": [[], ["--scale", "1"], ["--scale", "2"]],
+                    "controller-layout": [["--controls", "classic"], ["--controls", "racing-triggers"], ["--controls", "wheel"]]}
+        for name, choices in released.items():
+            self.assertEqual(settings[name][:len(choices)], choices, name)
+
+    def test_programs_that_cannot_be_prepared_do_not_stop_the_setup(self):
+        with tempfile.TemporaryDirectory() as temp:
+            for command in ([str(Path(temp) / "missing")], [sys.executable, "-c", "raise SystemExit(3)"]):
+                (Path(temp) / "vu").mkdir(exist_ok=True)
+                (Path(temp) / "vu/half.so").write_text("half")
+                with contextlib.redirect_stdout(io.StringIO()) as out:
+                    self.assertFalse(desktop.prepare_programs(Path(temp), command, "clang++"))
+                self.assertIn("The setup goes on", out.getvalue())
+                self.assertEqual(list((Path(temp) / "vu").iterdir()), [])
+
     def test_a_card_that_cannot_be_prepared_does_not_stop_the_setup(self):
         with tempfile.TemporaryDirectory() as temp:
             for command in ([str(Path(temp) / "missing")], [sys.executable, "-c", "raise SystemExit(3)"], [sys.executable, "-c", "print('no card')"]):
                 with contextlib.redirect_stdout(io.StringIO()) as out:
                     desktop.warm_card(Path(temp), command, "clang++")
                 self.assertIn("was not prepared", out.getvalue())
+
+    def test_options_alone_take_the_disc_of_the_last_time(self):
+        with tempfile.TemporaryDirectory(prefix="data [test] ") as temp:
+            data, image = Path(temp), Path(temp) / "other game.iso"
+            image.write_bytes(b"".join(sectors(b"SLES_000.01")))
+            start = lambda *more: subprocess.run([sys.executable, "-B", ROOT / "tools/desktop.py", "--data-dir", data, "--widescreen", *more], capture_output=True, text=True)
+            self.assertIn("no disc image known yet", start("--prepare").stderr)
+            (data / "disc.txt").write_text(f"{image}\n")
+            self.assertIn("found SLES-00001", start("--prepare").stderr)
+            self.assertIn("no disc image known yet", start("--inspect-disc").stderr)
+            image.unlink()
+            self.assertIn("no disc image known yet", start("--prepare").stderr)
 
     def test_no_part_of_the_setup_outlives_it(self):
         part = "import subprocess,sys,time;subprocess.Popen([sys.executable,'-c','import time;time.sleep(60)']);print('up',flush=True);time.sleep(60)"
