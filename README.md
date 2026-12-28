@@ -86,7 +86,8 @@ The button layouts of controllers that SDL does not know come from the community
 
 The default keys that work as pedals only while a car is driven, the replacement of old default keys and the hint at the start come from my port of
 [WRC: Rally Evolved](https://github.com/PipeKnight/wrc-rally-evolved); the correction for reads that the game gives up comes from my port of
-[Rumble Racing](https://github.com/PipeKnight/rumble-racing). Both are MIT.
+[Rumble Racing](https://github.com/PipeKnight/rumble-racing). Both are MIT. How the setup finds
+the vector programs in the boot program comes from my port of [Kaido Battle 2](https://github.com/PipeKnight/kaido-battle-2), also MIT.
 
 The runtime and translator are [ps2-native-recomp](https://github.com/exoteric33/ps2-native-recomp)
 (MIT) by exoteric33 at a pinned revision, with the changes in [patches/](patches/order.txt), most of them shared with our

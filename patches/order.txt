@@ -126,3 +126,4 @@ no-software-card.patch
 slow-seconds.patch
 driving-keys.patch
 start-hint.patch
+vu1-prepare-programs.patch

@@ -1017,3 +1017,40 @@ Version 1.0.0 was built by the [workflow](../.github/workflows/packages.yml) fro
 33 to 50 ms, up to 16 times in a row. With that port's correction all sound events stayed the same: 3,811 at Tsukuba and 1,601 in a race in Rev City. So the game wants it that way. On the European disc only a race was heard in which the car stood at a wall for most of the time.
 
 Not tested with the finished files: a race on a real Windows PC, macOS with a disc, SteamOS, AMD and Intel cards, the start through RecompLauncher, and playing by hand.
+
+## 2026-12-28 · Every vector program of the boot program in the setup (for 1.0.1)
+
+The setup of 1.0.0 prepares 54 vector programs by playing the starts of three races. Counted with the finished 1.0.0 in eleven scenes, which programs the game still meets unprepared:
+
+| Scene | 1.0.0 | New setup |
+| --- | --- | --- |
+| Rev City, whole race (US) | 1 | 0 |
+| Tsukuba (US) | 1, the same | 0 |
+| Marco Strada, Mystic Caveway, Mirage Crossing, Speediapolis Ring (US) | 0 | 0 |
+| New career, choice of a car, a race won (US) | 0 | 0 |
+| Driving Revolution, stages 1 and 2 (US) | 0 | 0 |
+| New career in the garage; a race in Rev City (Europe) | 0 | 0 |
+
+**The change.** `tools/vectors.py` finds the upload commands of the vector code in the player's own boot program and every place in it where a program can start: 97 places, the same on both discs. `vu1-prepare-programs.patch`
+hands them to the compiler during the first of the three drives. 95 programs are then ready. Eight of them came only from the drives, so the drives stay.
+
+**The setup takes no longer** as far as a busy server can show it. Only the preparation, in the order old, new, new, old: 236, 233, 257 and 394 s. The programs of the list took about 20 s of that. The whole setup took 834 s with the US disc and 774 s with the European one.
+
+**The longest picture.** From a state shortly before the missing program first runs in Rev City, at normal speed on four slow cores with a graphics card, six runs each in turn, 720 pictures:
+
+| Median of six runs (lowest to highest) | 1.0.0 | Prepared |
+| --- | --- | --- |
+| Longest picture | 65.0 ms (60.0 to 66.8) | 55.7 ms (54.6 to 65.8) |
+| Pictures over 50 ms | 12 (7 to 31) | 10.5 (3 to 13) |
+| Mean | 34.3 ms | 33.2 ms |
+| Pictures with interpreted programs | 265 | 0 |
+
+The server was so busy that even the prepared runs were far from 60 pictures a second. So these numbers compare the two versions and say nothing about the speed a player gets. The gain is small: the program runs only once or twice in a picture, and it compiles in 6 to 13 s.
+
+**Same pictures and sound.** All 1,223 captured pictures of the eleven scenes are the same as with the setup of 1.0.0, and so is the whole sound of four of them: Rev City and Tsukuba (US), the new career and the race (Europe).
+In the European race the car stands at a wall for much of the time. With the separate drawing thread its pictures differ from run to run, also between two runs of the same version, so it was compared without that thread.
+
+In a lap of Tsukuba every 64th call of a vector program was compared with the interpreter (`PS2_VU_CHECK=1`): 2,311,500 calls, no difference. The check reports that 96 % of them left the compiled code. That is its own doing: it lets the
+interpreter finish a call from the first computed jump on. Without the check the jump goes on to the next compiled program, which is compared as a call of its own. No call at all was interpreted in the six prepared runs above.
+
+Not counted: two players, replays, the courses that are locked at first and Driving Revolution from stage 3 on. Not measured on a Steam Deck.
