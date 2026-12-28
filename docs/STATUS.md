@@ -1054,3 +1054,7 @@ In a lap of Tsukuba every 64th call of a vector program was compared with the in
 interpreter finish a call from the first computed jump on. Without the check the jump goes on to the next compiled program, which is compared as a call of its own. No call at all was interpreted in the six prepared runs above.
 
 Not counted: two players, replays, the courses that are locked at first and Driving Revolution from stage 3 on. Not measured on a Steam Deck.
+
+**The count of the prepared programs (2026-12-28).** The setup compared the number of places it asked for with the number of programs that the next start loaded. The generator may leave a place to the interpreter, and then the setup
+would have thrown all prepared programs away, although all was well. It now counts the programs that were made. The fix comes from my port of Battle Gear 3 (62633fa). With both supported discs both numbers have been equal in every setup so far,
+in 1.0.0 as well, so no player should have met this. The new test fails with the old count and passes with the new one.

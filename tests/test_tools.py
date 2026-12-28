@@ -196,6 +196,24 @@ class Player(unittest.TestCase):
         for name, choices in released.items():
             self.assertEqual(settings[name][:len(choices)], choices, name)
 
+    def test_the_setup_counts_the_vector_programs_that_were_made(self):
+        """The runner names the places it was asked for and, in brackets, the programs made. From my port of Battle Gear 3 (62633fa)."""
+        runner = ("import sys; n = sys.argv[sys.argv.index('--frames') + 1]; "
+                  "print('[vu-live +0.0s] loaded %d compiled vector programs from 2 files in vu' if n == '1' else "
+                  "'[vu-live +9.1s] 24 new vector programs compiled in 9.0 s (22 with jump targets; generate 0.4, compile 8.1, link 0.5), switched in' "
+                  "if '1' not in open('first').read() else ''); open('first', 'a').write('1'); open('menu', 'w'); print(f'[ps2run] stopped after {n} frames: frame limit reached')")
+        for loaded, right in ((22, True), (24, False), (20, False)):
+            with self.subTest(loaded), tempfile.TemporaryDirectory() as temp, contextlib.redirect_stdout(io.StringIO()) as said:
+                first = Path(temp) / "first"
+                first.write_text("")
+                command = [sys.executable, "-c", (runner % loaded).replace("'first'", repr(first.as_posix())).replace("'menu'", repr((Path(temp) / "menu.state").as_posix()))]
+                if right:
+                    desktop.warm(Path(temp), command, "clang++", b"")
+                    self.assertIn("22 vector programs ready; 2 places left out", said.getvalue())
+                else:
+                    with self.assertRaisesRegex(RuntimeError, f"22 vector programs were compiled, but the next start loaded {loaded}"):
+                        desktop.warm(Path(temp), command, "clang++", b"")
+
     def test_programs_that_cannot_be_prepared_do_not_stop_the_setup(self):
         with tempfile.TemporaryDirectory() as temp:
             for command in ([str(Path(temp) / "missing")], [sys.executable, "-c", "raise SystemExit(3)"]):
