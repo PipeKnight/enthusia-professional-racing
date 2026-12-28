@@ -1002,3 +1002,18 @@ A Linux package with the code of 1.0.0 (it names itself 1.0.0-dev), on a virtual
 - **The European disc**: setup, then a start with a saved career, which loaded. The game then asks for the driving assist, as it always does.
 
 54 vector programs were ready in each setup. Not tested here: a graphics card, the EXE and the Mac package, playing by hand.
+
+## 2026-12-28 · Release 1.0.0
+
+Version 1.0.0 was built by the [workflow](../.github/workflows/packages.yml) from commit 489ef47 and published on 28 December 2026. The finished files were checked before that:
+
+- **All six files** fit their checksums and hold the same runtime sources and tools on all three systems. The Linux package differs from the one tested the day before only in the two files that name the version.
+- **The EXE under Wine** names itself 1.0.0, accepts both real discs and begins both setups, until the compiler runs. It refuses another game's disc by name, and a file that is no disc.
+- **The AppImage as an update over 0.1.4**, US disc: a saved career, a quick save of 0.1.4 and a changed `keys.ini` stayed the same, and the quick save loaded. An untouched old `keys.ini` got the new keys.
+- **Setup on Linux** with each disc, a start with a saved career on each, and with the US disc a start with every setting for RecompLauncher. The pictures were looked at.
+- **GitHub's machines** built and started the packages of all three systems without game data.
+
+**Sounds that start again and again.** My port of Tourist Trophy started engine sounds anew 30 times a second, because the sound chip answered level 0 right after a start. Enthusia does not have this fault. In a lap of Tsukuba one sound does start every
+33 to 50 ms, up to 16 times in a row. With that port's correction all sound events stayed the same: 3,811 at Tsukuba and 1,601 in a race in Rev City. So the game wants it that way. On the European disc only a race was heard in which the car stood at a wall for most of the time.
+
+Not tested with the finished files: a race on a real Windows PC, macOS with a disc, SteamOS, AMD and Intel cards, the start through RecompLauncher, and playing by hand.
