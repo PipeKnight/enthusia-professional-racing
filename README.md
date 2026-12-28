@@ -16,7 +16,7 @@ for the MIT runtime and adaptations (see `LICENSE` and `patches/LICENSE`).
 
 An independent port of Enthusia Professional Racing (Konami, 2005) for PlayStation 2. It compiles the game on your computer from your
 own disc and runs it in a window. It works with the US disc `SLUS-20967` and the European disc
-`SLES-53125`, both in version 1.01 of the game. The current version of the port is [0.1.3](docs/RELEASE-0.1.3.md).
+`SLES-53125`, both in version 1.01 of the game. The current version of the port is [1.0.0](docs/RELEASE-1.0.0.md).
 
 Finished versions are on the [Releases](https://github.com/PipeKnight/enthusia-professional-racing/releases) page. **The port has not been tested by hand yet**; the table below says what was tested and how.
 
@@ -30,10 +30,10 @@ Everything was tested with programs that press the buttons, on Linux and without
 | --- | --- |
 | Seen working | One lap on each of the six courses that are open at first, a career race won, saved and still there after a restart, the first two stages of Driving Revolution |
 | European disc | Menus in English, one lap of Rev City to the result table, a career saved and loaded after a restart. The other languages and courses were not tried |
-| Setup | From the Linux AppImage of 0.1.2 with the US disc, and with 0.1.3 as an update over 0.1.2 with memory card and keys kept. The European disc with an AppImage shortly before 0.1.2. The code of 0.1.3 with the US disc and only the programs that SteamOS has, but not on a real SteamOS. A start with each setting for RecompLauncher (0.1.0) |
+| Setup | For 1.0.0 from the Linux package with each disc, with a start with each setting for RecompLauncher (US disc), and from the AppImage as an update over 0.1.4 with memory card, quick save and changed keys kept. The code of 0.1.3 with the US disc and only the programs that SteamOS has, but not on a real SteamOS |
 | Speed | Measured at the start of a race with six cars, on Linux with a fast graphics card (RTX 4000 SFF Ada): four slow processor cores (E-cores at 3.5 GHz) hold 60 pictures a second up to 4x, two up to 2x. Weak graphics cards were not measured |
 | Not tested by hand | Screen, sound from speakers, real controllers and wheels |
-| Not tested on a real computer with a disc | Windows and macOS. Under Wine on Linux the Windows program accepts both discs, and its files set the game up and start it; its window did not run there. The macOS package is only built, and tested with a made-up program |
+| Not tested on a real computer with a disc | A race on Windows, and macOS. On a Windows 11 PC the program set the European disc up and showed the language menu; nobody played there. The macOS package is only built, and tested with a made-up program |
 | Not seen | The courses that are locked at first, later parts of the career, Driving Revolution from stage 3 on |
 
 [Status](docs/STATUS.md) names the evidence, [acceptance](docs/ACCEPTANCE.md) what is open, and [launcher features](docs/LAUNCHER.md) what
@@ -41,13 +41,16 @@ the RecompLauncher profile covers.
 
 ## Download and play
 
+The game needs a graphics card with Direct3D 12 or Vulkan (on a Mac: Metal). On Windows, Intel graphics of the 4th Core generation (2013, such as HD Graphics 4400) and older have neither. There the game starts from 0.1.4 on, but the processor
+has to draw the picture, and that is too slow to play.
+
 | System | File | Needed first |
 | --- | --- | --- |
 | Windows x64 | `Enthusia-Windows-x64.exe`, or `Enthusia-Easy-Setup-Windows-x64.zip` for RecompLauncher | nothing; the first start downloads the build tools |
 | Linux x64 | `Enthusia-Linux-x64.AppImage` or `.tar.gz` | Python 3.10+ and curl; the first start downloads the build tools if the system lacks them |
 | macOS 15 or later, Apple Silicon | `Enthusia-macOS-arm64.dmg`, or the `.zip` for RecompLauncher | Python 3.10+, Clang, CMake, Ninja, SDL2, for example `brew install cmake ninja sdl2` and Xcode's command line tools |
 
-Start it and choose your disc image. The first start builds the game, which took between 12 and 22 minutes in my tests on a busy computer
+Start it and choose your disc image. The first start builds the game, which took between 12 and 28 minutes in my tests on a busy computer
 and needs about 390 MB, on Windows about 1 GB more for the tools. A Linux system without Clang, CMake, Ninja and the SDL2 development files,
 such as SteamOS, downloads 320 MB of build tools into the data folder; they take 1.5 GB there and change nothing in the system. If the data
 folder's path has characters such as `:` `,` `[` in it, the tools go to `~/.local/share/game-build-tools` instead, because CMake cannot work
@@ -55,7 +58,18 @@ from such a place. If something fails, the newest file in the folder `logs` says
 logs are kept in the data folder: `%LOCALAPPDATA%\EnthusiaRecomp`, `~/.local/share/EnthusiaRecomp` or
 `~/Library/Application Support/EnthusiaRecomp`.
 
+- **Keyboard:** the arrow keys or W A S D accelerate, brake and steer, and move through the menus. Space is the handbrake, E and Q change gear, Left Shift is
+  the clutch, C changes the view, V switches the driving display, Escape pauses. In the menus Enter chooses and Escape goes back. For reverse, also with
+  automatic gears, stop, press Q (L2 on a controller) and accelerate; E (R2) goes back to first gear. These keys are new in 1.0.0; a
+  `keys.ini` with changed keys stays as it is.
 - **F1**, or Select and Start together, opens the menu: quick saves, picture, resolution, keys, quit.
+- Controllers are known by their model, from 0.1.4 on many more through the community's list. One that is not known joins when you press a button on it. If its buttons are in the wrong places, F1, Change keys
+  swaps them. If a pad has an X-input mode, that one is always known.
+- **Steering with a controller:** the game itself ignores the first quarter of the left stick. F1, Left stick (from 0.1.4) offers a small dead zone
+  or direct steering instead. The default is the original.
+- **Widescreen:** `--widescreen`, or Picture format in RecompLauncher (from 0.1.4), shows 16:9 with a third more to see at both sides, also for two
+  players. The race display and the menus are stretched, because the game has them for 4:3 only. In some corners of Tsukuba the sun shines more brightly
+  on the road than in 4:3. The default stays 4:3 as on the PS2.
 - `--controls racing-triggers` puts accelerator and brake on the triggers and leaves the buttons free.
 - `--controls wheel` is for a steering wheel.
 - `--help` lists every option.
@@ -75,6 +89,18 @@ For the Windows package see [docs/WINDOWS-PACKAGE.md](docs/WINDOWS-PACKAGE.md). 
 captures stay under `local/`, outside Git.
 
 ## Credits
+
+The places in memory for the 16:9 view come from the widescreen patches by No.47, El_Patas and PeterDelta in
+[pcsx2_patches](https://github.com/PCSX2/pcsx2_patches) (commit `57e7089511430020ad9a8b22c6d27a593057d50a`, taken on 27 December 2026). That project had no licence
+file on that day. The third place, for the lower half with two players, is my addition.
+
+The button layouts of controllers that SDL does not know come from the community's
+[SDL_GameControllerDB](https://github.com/mdqinc/SDL_GameControllerDB) at commit `70f82c2cf9390c3f0add552eb36b60d360c4f91d`, unchanged, under the
+[zlib licence](third_party/gamecontrollerdb/LICENSE).
+
+The default keys that work as pedals only while a car is driven, the replacement of old default keys and the hint at the start come from my port of
+[WRC: Rally Evolved](https://github.com/PipeKnight/wrc-rally-evolved); the correction for reads that the game gives up comes from my port of
+[Rumble Racing](https://github.com/PipeKnight/rumble-racing). Both are MIT.
 
 The [ps2nr](https://github.com/PipeKnight/ps2nr) runtime and translator adapt ps2-native-recomp
 (MIT) by exoteric33 and the changes in [patches/](patches/order.txt), most of them shared with our

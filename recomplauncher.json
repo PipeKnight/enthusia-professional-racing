@@ -16,7 +16,8 @@
   },
   "start": {
     "program": ["Enthusia-Windows-x64.exe", "Enthusia-Linux-x64.AppImage", "AppRun", "Enthusia.app"],
-    "args": ["--direct", "--disc", "{input:game}", "--data-dir", "{data}", "--setup-dir", "{data}/cache/setup"]
+    "args": ["--direct", "--disc", "{input:game}", "--data-dir", "{data}", "--setup-dir", "{data}/cache/setup"],
+    "opens": "game"
   },
   "settings": [
     {
@@ -24,6 +25,13 @@
       "choices": [
         {"label": "Windowed", "args": []},
         {"label": "Fullscreen", "args": ["--fullscreen"]}
+      ]
+    },
+    {
+      "id": "picture-format", "label": "Picture format", "in": "args",
+      "choices": [
+        {"label": "4:3, as on the PS2", "args": []},
+        {"label": "16:9, wider view, but the race display and menus are stretched", "args": ["--widescreen"]}
       ]
     },
     {

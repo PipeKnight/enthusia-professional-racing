@@ -1,0 +1,439 @@
+Default keys for driving: the arrow keys and W A S D drive in a race and move through the menus
+
+The old default keys came from an action game: the throttle was on Space, the brake on B or the left mouse button, steering on A and D. This game
+takes the throttle from Cross and the brake from Square only, steers with the left stick only and moves through its menus with the D-pad. Cross
+also chooses in every menu, so a key for both would start things by mistake. The translator therefore gets --driving CODE: the function that turns
+a controller into the driving of a car, which the game calls in each picture in which a player drives. While it is called for player 1, the keys
+of the right stick's up and down, a stick that the game never looks at, are the throttle and the brake. In the pause menu and in all other menus
+they are not.
+
+An existing keys.ini gets the new keys only when all its keys are still the old defaults (renew_defaults). A file with a single changed key stays as
+it is, and a line that is missing there still means the old key. The program notes this in the last line of the file. When a key is taken from two
+buttons at once, no other key moves in its place. These parts and their tests come from my WRC: Rally Evolved port (speed-45-driving-keys.patch, e4bf165).
+
+Test: ps2padtest.
+
+--- a/host/keymap.cpp
++++ b/host/keymap.cpp
+@@ -25,11 +25,11 @@
+     {"dpad_down", ""},
+     {"dpad_left", ""},
+     {"dpad_right", ""},
+-    {"left_up", "left stick directions (left and right steer in the standard racing layout)"},
++    {"left_up", "left stick directions (left and right steer)"},
+     {"left_down", ""},
+     {"left_left", ""},
+     {"left_right", ""},
+-    {"right_up", "right stick directions"},
++    {"right_up", "up is the throttle and down the brake, only while you drive; one key may stand in several lines, so it can move through the menus, too"},
+     {"right_down", ""},
+     {"right_left", ""},
+     {"right_right", ""},
+@@ -52,6 +52,7 @@
+ };
+ 
+ constexpr int kScancodes = SDL_NUM_SCANCODES;
++constexpr const char *kLayoutMark = "# layout: driving keys (this line tells the program that the keys above are not the old ones)";
+ 
+ std::string squash(const std::string &text) {
+     std::string out;
+@@ -183,7 +184,8 @@
+     return input == SDL_SCANCODE_F1 || input == SDL_SCANCODE_F2 || input == SDL_SCANCODE_F5 || input == SDL_SCANCODE_F8 || input == SDL_SCANCODE_F9 || input == SDL_SCANCODE_F11;
+ }
+ 
+-Config defaults() {
++// the layout of the versions before the driving layout
++Config old_defaults() {
+     Config c;
+     const auto set = [&](Action a, std::vector<int> inputs) { c.inputs[a] = std::move(inputs); };
+     set(DpadUp, {SDL_SCANCODE_UP}), set(DpadDown, {SDL_SCANCODE_DOWN}), set(DpadLeft, {SDL_SCANCODE_LEFT}), set(DpadRight, {SDL_SCANCODE_RIGHT});
+@@ -208,6 +210,28 @@
+     return c;
+ }
+ 
++// The driving layout: the arrow keys and W A S D drive in a race and move through the menus. The game steers with the left stick only and moves
++// through its menus with the D-pad, so one key works both. RightUp and RightDown are the pedals while a car is driven (window.cpp). Esc is Start
++// (pause) and Triangle (back in the menus).
++Config defaults() {
++    Config c;
++    const auto set = [&](Action a, std::vector<int> inputs) { c.inputs[a] = std::move(inputs); };
++    set(DpadUp, {SDL_SCANCODE_UP, SDL_SCANCODE_W}), set(DpadDown, {SDL_SCANCODE_DOWN, SDL_SCANCODE_S});
++    set(DpadLeft, {SDL_SCANCODE_LEFT, SDL_SCANCODE_A}), set(DpadRight, {SDL_SCANCODE_RIGHT, SDL_SCANCODE_D});
++    set(LeftLeft, {SDL_SCANCODE_LEFT, SDL_SCANCODE_A}), set(LeftRight, {SDL_SCANCODE_RIGHT, SDL_SCANCODE_D});
++    set(RightUp, {SDL_SCANCODE_UP, SDL_SCANCODE_W}), set(RightDown, {SDL_SCANCODE_DOWN, SDL_SCANCODE_S});
++    set(Cross, {SDL_SCANCODE_RETURN, SDL_SCANCODE_KP_ENTER});
++    set(Circle, {SDL_SCANCODE_V});
++    set(Square, {SDL_SCANCODE_LCTRL});
++    set(Triangle, {SDL_SCANCODE_C, SDL_SCANCODE_BACKSPACE, SDL_SCANCODE_ESCAPE});
++    set(L1, {SDL_SCANCODE_LSHIFT}), set(R1, {SDL_SCANCODE_SPACE});
++    set(L2, {SDL_SCANCODE_Q}), set(R2, {SDL_SCANCODE_E});
++    set(L3, {SDL_SCANCODE_X}), set(R3, {SDL_SCANCODE_Z});
++    set(Start, {SDL_SCANCODE_ESCAPE, SDL_SCANCODE_P});
++    set(Select, {SDL_SCANCODE_TAB});
++    return c;
++}
++
+ std::string input_name(int input) {
+     switch (input) {
+     case kMouseLeft: return "Left Mouse";
+@@ -463,6 +487,7 @@
+         "# itself. Used when the game starts. PS2_PACE, when it is set, wins over this line. When the log's last [pace] line says the game\n"
+         "# copies its pictures into one buffer, write 'copy' after the number (pace = 30 copy).\n"
+         "# pace = 30\n";
++    t += "\n" + std::string(kLayoutMark) + "\n";
+     return t;
+ }
+ 
+@@ -499,9 +524,9 @@
+ 
+ const char *action_label(int action) {
+     static const char *const labels[kChangeableCount] = {
+-        "D-pad Up", "D-pad Down", "D-pad Left", "D-pad Right", "Left stick Up", "Left stick Down", "Left stick Left", "Left stick Right",
+-        "Right stick Up", "Right stick Down", "Right stick Left", "Right stick Right", "Cross", "Circle", "Square", "Triangle",
+-        "L1", "R1", "L2", "R2", "L3", "R3", "Start", "Select", "Mirror to right stick", "L3 + R3"};
++        "D-pad Up", "D-pad Down", "D-pad Left", "D-pad Right", "Left stick Up", "Left stick Down", "Steer left (LS)", "Steer right (LS)",
++        "Gas while driving", "Brake while driving", "Right stick Left", "Right stick Right", "Cross (gas, OK)", "Circle (display)", "Square (brake)", "Triangle (view, back)",
++        "L1 (clutch)", "R1 (handbrake)", "L2 (gear down)", "R2 (gear up)", "L3", "R3", "Start (pause)", "Select", "Mirror to right stick", "L3 + R3"};
+     return action >= 0 && action < kChangeableCount ? labels[action] : action_name(action);
+ }
+ 
+@@ -541,8 +566,15 @@
+     }
+     // what moves to the other button: the keys this line had (without the one it takes)
+     std::vector<int> moved;
+-    for (int k : old)
+-        if (k != input) moved.push_back(k);
++    int holders = 0;  // the other buttons with this key; the keys can only move to one of them
++    for (int other = 0; other < ActionCount; ++other)
++        if (other != action && std::find(config.inputs[other].begin(), config.inputs[other].end(), input) != config.inputs[other].end()) ++holders;
++    for (int k : old) {
++        bool elsewhere = k == input || holders > 1;  // a key that still works another button stays there alone
++        for (int other = 0; other < ActionCount; ++other)
++            if (other != action && std::find(config.inputs[other].begin(), config.inputs[other].end(), k) != config.inputs[other].end()) elsewhere = true;
++        if (!elsewhere) moved.push_back(k);
++    }
+     config.inputs[action] = {input};
+     changed.push_back(action);
+     std::string swapped;
+@@ -564,6 +596,26 @@
+     return true;
+ }
+ 
++bool renew_defaults(std::string &text, Config &base) {
++    base = defaults();
++    if (text.find(kLayoutMark) != std::string::npos) return false;
++    // A file of an older version: a line that is missing there means the old key.
++    const Config old = old_defaults(), now = defaults();
++    Config held = old;
++    std::vector<std::string> problems;
++    parse(text, held, problems);
++    for (int a = 0; a < ActionCount; ++a)
++        if (held.inputs[a] != old.inputs[a]) {
++            base = old;
++            return false;
++        }
++    for (int a = 0; a < ActionCount; ++a)
++        if (now.inputs[a] != old.inputs[a]) text = with_inputs(text, a, now.inputs[a]);
++    if (!text.empty() && text.back() != '\n') text += '\n';
++    text += std::string(kLayoutMark) + "\n";
++    return true;
++}
++
+ void restore_default_inputs(Config &config, std::vector<int> &changed) {
+     changed.clear();
+     const Config d = defaults();
+--- a/host/keymap.hpp
++++ b/host/keymap.hpp
+@@ -88,6 +88,10 @@
+ // The keys of the controller's buttons, roll and rage back to the defaults (the mouse and picture lines are not touched). `changed` as above.
+ void restore_default_inputs(Config &config, std::vector<int> &changed);
+ Config defaults();
++Config old_defaults();  // of the versions before the driving layout
++// For the text of a key file from an older version: when all its keys are still the old defaults, they are replaced by the new ones and true
++// comes back. Otherwise nothing changes. `base` is what a line that is missing in the file stands for.
++bool renew_defaults(std::string &text, Config &base);
+ 
+ // Reads the text of a key file on top of `config` (which starts as defaults()). Every problem becomes a line in `problems`; the
+ // line it is about is ignored, the rest still counts.
+--- a/host/pad_test.cpp
++++ b/host/pad_test.cpp
+@@ -12,6 +12,7 @@
+ #include "window.hpp"
+ 
+ #include <SDL.h>
++#include "ps2/driving.hpp"
+ #include "ps2/os.hpp"
+ #include "wheel.hpp"
+ #include "pad_ports.hpp"
+@@ -412,12 +413,12 @@
+     unplug(0), plug(0), pump();
+     check(on(0), "a break shorter than one picture is not shown to the game");
+     drives(0, 0), out(0), later();
+-    tt_test_keys[SDL_SCANCODE_Z] = 1, pump();
++    tt_test_keys[SDL_SCANCODE_C] = 1, pump();
+     check(buttons(poll_state(0)) == 0x1000, "a moment later the keyboard has port 1");
+-    tt_test_keys[SDL_SCANCODE_Z] = 0, pump();
++    tt_test_keys[SDL_SCANCODE_C] = 0, pump();
+     in(0), drives(0, 0);
+-    tt_test_keys[SDL_SCANCODE_Z] = 1, pump();
+-    tt_test_keys[SDL_SCANCODE_Z] = 0, pump();
++    tt_test_keys[SDL_SCANCODE_C] = 1, pump();
++    tt_test_keys[SDL_SCANCODE_C] = 0, pump();
+     out(0);
+     check(on(0), "player 1 used the keyboard last: a controller that goes to sleep does not empty the port");
+     in(0), drives(0, 0);
+@@ -719,6 +720,73 @@
+     return g_failed != 0;
+ }
+ 
++// the driving layout, and that it replaces the old default keys only where nobody has changed them
++void test_key_layout() {
++    using namespace keymap;
++    std::string fresh = default_file_text();
++    Config base;
++    check(!renew_defaults(fresh, base) && base.inputs[Circle] == defaults().inputs[Circle], "a new file is left alone");
++    Config read = defaults();
++    std::vector<std::string> problems;
++    parse(fresh, read, problems);
++    bool same = problems.empty();
++    for (int a = 0; a < ActionCount; ++a) same = same && read.inputs[a] == defaults().inputs[a];
++    check(same, "the written file gives the default keys back");
++
++    std::string old = "# my notes\nmix_headroom_db = 3\n";
++    for (int a = 0; a < ActionCount; ++a) old = with_inputs(old, a, old_defaults().inputs[a]);
++    std::string text = old;
++    check(renew_defaults(text, base), "the old default keys are replaced");
++    read = base, problems.clear();
++    parse(text, read, problems);
++    same = problems.empty() && read.headroom_db == 3 && text.find("# my notes") != std::string::npos;
++    for (int a = 0; a < ActionCount; ++a) same = same && read.inputs[a] == defaults().inputs[a];
++    check(same, "by the new ones, and the other lines stay");
++    std::string again = text;
++    check(!renew_defaults(again, base) && again == text, "once only");
++
++    text = with_inputs(old, Square, {SDL_SCANCODE_N});
++    again = text;
++    check(!renew_defaults(again, base) && again == text && base.inputs[Cross] == old_defaults().inputs[Cross], "a file with one changed key is not touched");
++    text = "square = N\n";
++    check(!renew_defaults(text, base) && base.inputs[L1] == old_defaults().inputs[L1], "a line missing in a changed file still means the old key");
++    text.clear();
++    check(renew_defaults(text, base), "a file without keys gets the new ones");
++
++    Config c = defaults();
++    std::vector<int> changed;
++    std::string message;
++    assign_input(c, Triangle, SDL_SCANCODE_W, changed, message);
++    check(c.inputs[Triangle] == std::vector<int>{SDL_SCANCODE_W} && c.inputs[DpadUp] == std::vector<int>{SDL_SCANCODE_UP} && c.inputs[RightUp] == std::vector<int>{SDL_SCANCODE_UP},
++          "a key taken from two buttons goes, and nothing odd comes in its place");
++    c = defaults();
++    assign_input(c, L2, SDL_SCANCODE_E, changed, message);
++    check(c.inputs[L2] == std::vector<int>{SDL_SCANCODE_E} && c.inputs[R2] == std::vector<int>{SDL_SCANCODE_Q}, "two buttons still swap their keys");
++
++    // through the pad protocol. The bytes: [3], [4] buttons, [6] right y, [7] left x, [15] Cross, [16] Square
++    const auto held = [](SDL_Scancode k, bool drives) {
++        ps2::g_driven_frame = drives ? ps2::frames_run() : ~std::uint64_t{0};
++        tt_test_keys[k] = 1, pump();
++        const auto state = poll_state(0);
++        tt_test_keys[k] = 0, pump();
++        poll_state(0);
++        ps2::g_driven_frame = ~std::uint64_t{0};
++        return state;
++    };
++    for (const SDL_Scancode k : {SDL_SCANCODE_UP, SDL_SCANCODE_W}) {
++        const auto menu = held(k, false), race = held(k, true);
++        check(buttons(menu) == 1u << 4 && menu[15] == 0, "up in a menu: the D-pad alone");
++        check(buttons(race) == ((1u << 4) | (1u << 14)) && race[15] == 255, "up in a race: the throttle, too");
++    }
++    for (const SDL_Scancode k : {SDL_SCANCODE_DOWN, SDL_SCANCODE_S}) {
++        const auto menu = held(k, false), race = held(k, true);
++        check(buttons(menu) == 1u << 6 && buttons(race) == ((1u << 6) | (1u << 15)) && race[16] == 255, "down: the D-pad, in a race the brake, too");
++    }
++    const auto left = held(SDL_SCANCODE_LEFT, true), a = held(SDL_SCANCODE_A, false), escape = held(SDL_SCANCODE_ESCAPE, false);
++    check(buttons(left) == 1u << 7 && left[7] < 64 && a == left, "left and A: the stick steers, the D-pad moves in menus");
++    check(buttons(escape) == ((1u << 3) | (1u << 12)), "Esc: Start and Triangle");
++}
++
+ int main() {
+     std::setvbuf(stdout, nullptr, _IONBF, 0);
+     SDL_SetMainReady();
+@@ -749,10 +817,10 @@
+     }
+ 
+     set_up_pad(0);
+-    tt_test_keys[SDL_SCANCODE_B] = tt_test_keys[SDL_SCANCODE_A] = 1;
++    tt_test_keys[SDL_SCANCODE_LCTRL] = tt_test_keys[SDL_SCANCODE_A] = 1;
+     pump();
+     const auto brake = poll_state(0);
+-    check(buttons(brake) == 0x8000 && brake[16] == 255 && brake[7] < 128, "keyboard brake and steering");
++    check(buttons(brake) == 0x8080 && brake[16] == 255 && brake[7] < 128, "keyboard brake and steering");
+     auto focus = [](Uint8 event) {
+         SDL_Event e{};
+         e.type = SDL_WINDOWEVENT;
+@@ -765,16 +833,16 @@
+     check(!buttons(lost) && !lost[16] && lost[7] == 128, "focus loss releases brake and steering");
+     focus(SDL_WINDOWEVENT_FOCUS_GAINED);
+     check(!buttons(poll_state(0)), "held brake stays blocked on refocus");
+-    tt_test_keys[SDL_SCANCODE_B] = tt_test_keys[SDL_SCANCODE_A] = 0;
++    tt_test_keys[SDL_SCANCODE_LCTRL] = tt_test_keys[SDL_SCANCODE_A] = 0;
+     pump();
+-    tt_test_keys[SDL_SCANCODE_SPACE] = 1;
++    tt_test_keys[SDL_SCANCODE_RETURN] = 1;
+     pump();
+     check(buttons(poll_state(0)) == 0x4000 && poll_state(0)[15] == 255, "keyboard throttle after release");
+-    tt_test_keys[SDL_SCANCODE_SPACE] = 0;
+-    tt_test_keys[SDL_SCANCODE_Z] = 1;
++    tt_test_keys[SDL_SCANCODE_RETURN] = 0;
++    tt_test_keys[SDL_SCANCODE_C] = 1;
+     pump();
+     check(buttons(poll_state(0)) == 0x1000, "keyboard triangle");
+-    tt_test_keys[SDL_SCANCODE_Z] = 0;
++    tt_test_keys[SDL_SCANCODE_C] = 0;
+     pump();
+     std::printf("controller A plugged in\n");
+     plug(0);
+@@ -1048,6 +1116,7 @@
+         test_unknown_pads(profile.empty() || profile == "classic");
+     }
+     test_ports();
++    test_key_layout();
+     std::printf("pad test: %d checks, %d failed\n", g_checks, g_failed);
+     SDL_Quit();
+     return g_failed ? 1 : 0;
+--- a/host/window.cpp
++++ b/host/window.cpp
+@@ -52,6 +52,7 @@
+ #include <vector>
+ 
+ #include "full_screen.hpp"
++#include "ps2/driving.hpp"
+ #include "keymap.hpp"
+ #include "pad_guess.hpp"
+ #include "pad_ports.hpp"
+@@ -673,6 +674,13 @@
+     }
+     keymap::Config config = keymap::defaults();
+     std::vector<std::string> problems;
++    if (have && keymap::renew_defaults(text, config)) {
++        if (std::FILE *out = ps2::os::open(g_keys_path, "wb")) {
++            std::fwrite(text.data(), 1, text.size(), out);
++            std::fclose(out);
++        }
++        std::fprintf(stderr, "[keys] the old default keys were unchanged: replaced by the driving layout\n");
++    }
+     if (have) keymap::parse(text, config, problems);
+     for (const std::string &p : problems) std::fprintf(stderr, "[keys] %s, %s\n", g_keys_path.c_str(), p.c_str());
+     g_keys = config;
+@@ -899,6 +907,12 @@
+     for (const auto &b : kButtons)
+         if (any(b.action)) pressed |= b.mask;
+     if (any(keymap::Rage)) pressed |= kL3 | kR3;
++    // This game has the throttle on Cross only, which also chooses in every menu. So the keys of the right stick's up and down, a stick that the
++    // game never looks at, are the pedals, and only while the player drives a car: the arrow keys can drive and move through the menus.
++    if (ps2::player_drives()) {
++        if (any(keymap::RightUp)) pressed |= kCross;
++        if (any(keymap::RightDown)) pressed |= kSquare;
++    }
+     // two opposite keys together cancel each other
+     const int ldx = (any(keymap::LeftRight) ? 1 : 0) - (any(keymap::LeftLeft) ? 1 : 0);
+     const int ldy = (any(keymap::LeftDown) ? 1 : 0) - (any(keymap::LeftUp) ? 1 : 0);
+--- a/recomp/codegen.cpp
++++ b/recomp/codegen.cpp
+@@ -218,6 +218,7 @@
+         out_.str({});
+         out_ << "#include \"units.hpp\"\n";
+         if (options_.late_depth.code && in_unit(options_.late_depth.code)) out_ << "#include \"ps2/late_depth.hpp\"\n";
++        if (options_.driving && in_unit(options_.driving)) out_ << "#include \"ps2/driving.hpp\"\n";
+         out_ << "\nnamespace gen {\n\nusing namespace ps2;\n\n";
+         out_ << "const std::uint16_t " << table_name(u) << "[" << (layout_.size() / 4) << "] = {";
+         std::vector<std::uint16_t> dense(layout_.size() / 4, 0);
+@@ -253,6 +254,10 @@
+                 line(options_.late_depth.step ? std::format("late_depth(0x{:08X}u, {}u, {}u);", options_.late_depth.data, options_.late_depth.bytes, options_.late_depth.step)
+                                               : std::format("late_depth(0x{:08X}u, {}u);", options_.late_depth.data, options_.late_depth.bytes));
+             }
++            if (options_.driving && a == options_.driving) {
++                if (!labelled) throw std::runtime_error("--driving: the address is not the start of a function");
++                line("driving(c.r[4].w[0]);");
++            }
+             if (options_.probes.count(a)) line(std::format("probe(c, {});", pc(a)));
+             const Insn i = at(a);
+             const Flow fl = flow(i.op);
+--- a/recomp/codegen.hpp
++++ b/recomp/codegen.hpp
+@@ -33,6 +33,9 @@
+     struct LateDepth {
+         std::uint32_t code{}, data{}, bytes{}, step{};
+     } late_depth;
++    // --driving CODE: the function that turns a player's controller into the driving of a car, called in every picture in which that player drives.
++    // Its first argument points to the number of the player. It starts with a call of driving() (ps2/driving.hpp). 0: none.
++    std::uint32_t driving = 0;
+     // Not 0: the translation becomes a loadable library of the runner (runtime/src/ee_live.cpp) and table.cpp exports its
+     // ps2_ee_live_stamp() and ps2_ee_live_init() instead of register_generated_code().
+     std::uint64_t live_stamp = 0;
+--- a/recomp/main.cpp
++++ b/recomp/main.cpp
+@@ -141,7 +141,7 @@
+ }
+ 
+ int usage() {
+-    std::fprintf(stderr, "usage: eerecomp <elf> [--entries file] [--modules dir] [--overlays dir] [--programs dir] [--probes file] [--toggles file] [--late-depth code,data,bytes[,step]] [--out dir] [--stats]\n");
++    std::fprintf(stderr, "usage: eerecomp <elf> [--entries file] [--modules dir] [--overlays dir] [--programs dir] [--probes file] [--toggles file] [--late-depth code,data,bytes[,step]] [--driving code] [--out dir] [--stats]\n");
+     std::fprintf(stderr, "       eerecomp --live-image <captured.bin> --base <hex> --stamp <hex> --out <dir> [--entry <hex>]... [--expect-name <base_crc>] [--dense-checks]\n");
+     return 2;
+ }
+@@ -220,6 +220,7 @@
+         }
+     }
+     CodegenOptions::LateDepth late_depth;
++    std::uint32_t driving = 0;
+     std::string elf_path = argv[1], entries_path, out, probes_path, toggles_path, modules_dir, overlays_dir, programs_dir;
+     bool stats = false;
+     for (int i = 2; i < argc; ++i) {
+@@ -241,6 +242,13 @@
+                 return 2;
+             }
+         }
++        else if (arg == "--driving" && i + 1 < argc) {
++            char more = 0;
++            if (std::sscanf(argv[++i], "%x%c", &driving, &more) != 1 || !driving || driving % 4) {
++                std::fprintf(stderr, "--driving wants the address of a function\n");
++                return 2;
++            }
++        }
+         else if (arg == "--modules" && i + 1 < argc) modules_dir = argv[++i];
+         else if (arg == "--overlays" && i + 1 < argc) overlays_dir = argv[++i];
+         else if (arg == "--programs" && i + 1 < argc) programs_dir = argv[++i];
+@@ -408,6 +416,7 @@
+             CodegenOptions options;
+             options.output = out;
+             options.late_depth = late_depth;
++            options.driving = driving;
+             if (!probes_path.empty())
+                 for (std::uint32_t a : read_entries(probes_path).main) options.probes.insert(a);
+             if (!toggles_path.empty()) options.toggles = read_toggles(toggles_path);
+--- /dev/null
++++ b/runtime/include/ps2/driving.hpp
+@@ -0,0 +1,24 @@
++#pragma once
++#include <atomic>
++#include <cstdint>
++
++#include "ps2/memory.hpp"
++#include "ps2/system.hpp"
++
++namespace ps2 {
++
++// The picture in which the game last let player 1 drive a car. Menus, the pause menu and replays do not count.
++inline std::atomic<std::uint64_t> g_driven_frame{~std::uint64_t{0}};
++
++// At the start of the function that turns a controller into the driving of a car (the translator's --driving). `player` points to its number.
++inline void driving(std::uint32_t player) {
++    if ((player & 0x1FFFFFFu) + 4 <= kRamSize && !g_ram[player & 0x1FFFFFFu]) g_driven_frame.store(frames_run(), std::memory_order_relaxed);
++}
++
++// A key can mean the throttle while this is true and something else in a menu.
++inline bool player_drives() {
++    const std::uint64_t last = g_driven_frame.load(std::memory_order_relaxed), now = frames_run();
++    return last <= now && now - last <= 3;
++}
++
++}

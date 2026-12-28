@@ -11,6 +11,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 [assembly: AssemblyTitle("Enthusia Professional Racing Recomp")]
@@ -29,6 +30,12 @@ class Launcher {
     static extern uint GetShortPathName(string path, StringBuilder result, uint size);
 
     static string serial = "";  // of the disc that WrongDisc accepted
+
+    [DllImport("kernel32.dll")]
+    static extern uint GetConsoleProcessList(uint[] list, uint size);
+
+    [DllImport("kernel32.dll")]
+    static extern bool FreeConsole();
 
     // A quick look before anything is downloaded; tools/disc.py does the full check. Returns null for the right disc.
     static string WrongDisc(string path) {
@@ -96,10 +103,16 @@ class Launcher {
             m.Groups[1].Value + m.Groups[1].Value + (m.Groups[2].Length == 0 ? "" : "\\\"")) + "\"";
     }
 
-    static int Run(string file, List<string> args) {
+    static int Run(string file, List<string> args, bool quiet = false) {
         var start = new ProcessStartInfo(file, String.Join(" ", args.ConvertAll(Quote)));
         start.UseShellExecute = false;
+        start.CreateNoWindow = start.RedirectStandardOutput = start.RedirectStandardError = quiet;
         using (var child = Process.Start(start)) {
+            if (quiet) {  // without a console the messages have to be passed on to whoever started this program
+                var said = new[] {child.StandardOutput.BaseStream.CopyToAsync(Console.OpenStandardOutput()),
+                    child.StandardError.BaseStream.CopyToAsync(Console.OpenStandardError())};
+                try { Task.WaitAll(said); } catch (AggregateException) {}
+            }
             child.WaitForExit();
             return child.ExitCode;
         }
@@ -141,11 +154,14 @@ class Launcher {
             Console.WriteLine("  IMAGE is your own Enthusia Professional Racing disc (USA SLUS-20967 or Europe SLES-53125): .iso, or .bin with raw sectors");
             Console.WriteLine("  [--data-dir DIR] [--setup-dir DIR] [--jobs N] [--cpu auto|avx2|sse4.1|sse2] [--frames N] [--no-card]");
             Console.WriteLine("  [--controls classic|racing-triggers|wheel]");
-            Console.WriteLine("  [--fullscreen] [--size WIDTHxHEIGHT] [--scale auto|1|2|3|4|low-spec] [--vsync on|off]");
+            Console.WriteLine("  [--fullscreen] [--widescreen] [--size WIDTHxHEIGHT] [--scale auto|1|2|3|4|low-spec] [--vsync on|off]");
             Console.WriteLine("  [--api auto|dx12|vulkan|software] [--presentation standard|sdl]");
             return 0;
         }
         bool interactive = args.Count == 0;
+        // A launcher starts the finished game: no empty console window of our own beside it. One that somebody else uses, such as a terminal, stays.
+        bool quiet = args.Contains("--direct") && GetConsoleProcessList(new uint[2], 2) < 2;
+        if (quiet) FreeConsole();
         string tmp = Path.Combine(Path.GetTempPath(), "epr-" + Guid.NewGuid().ToString("N"));
         try {
             string data = Option(args, "--data-dir");
@@ -165,7 +181,11 @@ class Launcher {
                 args.AddRange(new[] {"--disc", image});
             }
             string disc = Option(args, "--disc");
-            if (disc == null) throw new ArgumentException("Expected --disc IMAGE");
+            if (disc == null && !args.Contains("--inspect-disc") && File.Exists(remembered)) {  // only options given: the disc image of the last time
+                string last = File.ReadAllText(remembered).Trim();
+                if (File.Exists(last)) args.AddRange(new[] {"--disc", disc = last});
+            }
+            if (disc == null) throw new ArgumentException("No disc image known yet: add --disc IMAGE, or start once without options and choose it");
             string wrong = WrongDisc(disc);
             if (wrong != null) {
                 if (args.Contains("--prepare")) Console.WriteLine("wrong-input game " + wrong);  // RecompLauncher asks again
@@ -200,7 +220,7 @@ class Launcher {
             Environment.SetEnvironmentVariable("PATH", String.Join(";", path));
             Environment.SetEnvironmentVariable("CXX", "clang++");
             args.InsertRange(0, new[] {"-I", "-B", Path.Combine(tmp, @"tools\desktop.py")});
-            int code = Run(python, args);
+            int code = Run(python, args, quiet);
             if (code != 0 && interactive) MessageBox.Show("Enthusia Professional Racing stopped with an error. The console window and the logs folder in\n" +
                 data + "\nsay why.", Title);
             return code;

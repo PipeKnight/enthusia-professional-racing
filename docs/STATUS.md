@@ -133,7 +133,7 @@ the finished laps in `tests/*.inputs`, replayed from power-on further below). No
 | Marco Strada (night) | Nissan R390 GT1 | **whole lap**, in software and on Vulkan | 2nd of 2, 1:50.329 |
 
 On Marco Strada the R390 spins its rear wheels at full throttle and the test driver then lost it against a fence, from
-which it cannot reverse (Triangle, Circle, L1, L2, R1 and R2, each held alone, do not select reverse). With `--gas=60`
+which it cannot reverse (Triangle, Circle, L1, L2, R1 and R2, each held alone, seemed not to select reverse; found on 27 December: L2 does, once the car stands, see "Keys for driving"). With `--gas=60`
 it drove the lap; `--gas=110` still failed. That run needs the driver itself to be replayed:
 
     python3 tools/probe.py DISC.iso marco --resume CHECKPOINT --frames 16500 --every 150 --pilot --env PS2_TEST_DRAW_EVERY=150 \
@@ -803,3 +803,202 @@ instead of all at once. That port's test of the writer (interrupted saves, a slo
 | 8,200, after "Save successful" | the same, and `mcformat.py check` finds no errors |
 
 All 164 pictures of both drives are the same too. With the software renderer and without real-time pacing, so this says nothing about the length of the hitch. The European disc was not tried.
+
+**Controllers** (for 0.1.4). Two patches from my other ports. `pad-layout.patch` is unchanged from [Initial D: Special Stage](https://github.com/PipeKnight/initial-d-special-stage) (commit c4c85e4): a controller that SDL has no
+layout for joins at its first button, with the usual layout for its shape. `pad-ports.patch` comes from [Rumble Racing](https://github.com/PipeKnight/rumble-racing) (commit a50c700) with the positions fitted to the sources here; every
+line it adds or removes is the same. A lost controller comes back to its own player, the game sees an empty port 1 for 30 frames, and F1, Change keys, Gamepad buttons can swap the players.
+`ps2padtest` passes with 180 checks in the classic layout, 182 with racing triggers, 24 with a wheel, 31 for this game's pedal ranges and 24 for its wheel curve.
+
+In the running game (US disc, start in Rev City, software renderer, a virtual controller), the controller was pulled out just after the start, once for 400 frames and once for 10. This game does not pause then: the race goes on and the
+car rolls without throttle. After the controller is back, Start opens the pause menu, it closes again, and the car accelerates as usual. Not tried: real controllers, the second player, and the European disc.
+
+**On a real Windows PC** (26 December 2026). Windows 11, RTX 4070, the published EXE of 0.1.2 and then 0.1.3 over the same data, European disc. The setups took 1,005 and 911 seconds with four compile jobs at low priority. Every start
+showed the Konami logo and the language menu. Nobody played, so races, sound, controllers and speed on Windows are still open there. The antivirus program's live check was off on this PC, so a block by it is not covered.
+
+**Started by RecompLauncher on Windows** (for 0.1.4). RecompLauncher does not hide the console of a game that it starts, and the EXE is a console program, so an empty console window stood beside the game. With `--direct` and a console
+that nobody else uses, the EXE now lets go of it and passes messages and exit code on. The change is the one from [Wangan Midnight](https://github.com/PipeKnight/wangan-midnight) (commit ea6e309). Checked under Wine with a made-up game
+that shows a window and ends with an error: the EXE of 0.1.2 had its console on the screen in all 58 looks at the list of windows while the game was open, the new one in none of 57. Both pass the error on. The setup, a double-click
+and a start from a terminal keep their console.
+
+## 2026-12-26 · The dead zone of the left stick
+
+A player found the dead zone large. It is the game's own: it ignores the first 34 of 127 steps to left and right and squares the rest. F1 now has the line "Left stick" (`patches/left-stick.patch`, for 0.1.4): original, small
+dead zone (8 % of the way, then the game's curve) and direct (3 %, then in proportion to the stick). The choice works at once and stays in `keys.ini`. `tools/check_stick.py` moved the stick of a virtual controller in a race and read
+the steering that the game made of it:
+
+| Stick, % of its way | Before | Original | Small dead zone | Direct |
+| --- | --- | --- | --- | --- |
+| 5 | 0 | 0 | 0 | 2 |
+| 10 | 0 | 0 | 0 | 7 |
+| 25 | 0 | 0 | 3 to 4 | 23 |
+| 50 | 10 to 11 | 10 to 11 | 21 | 48 to 49 |
+| 75 | 43 | 43 | 53 to 54 | 73 to 74 |
+| 100 | 98 to 99 | 98 to 99 | 98 to 99 | 99 |
+
+To the left it is the same within one step of the table. `ps2padtest` checks both players, a refused value, and that keyboard, right stick and up and down do not change. In a real window the menu line switched and the choice was there
+again at the next start. The way it feels in the hand is not tested, and a worn stick that does not return to the middle may steer a little with "direct".
+
+**The community's list of button layouts** (for 0.1.4; `pad-list.patch` from my [Wangan Midnight](https://github.com/PipeKnight/wangan-midnight) port, a35e719, now in the corrected form of my [Bomberman Kart](https://github.com/PipeKnight/bomberman-kart) port, eb7936a). A controller that SDL has no layout for is looked up in
+[SDL_GameControllerDB](https://github.com/mdqinc/SDL_GameControllerDB) first; the usual layout by shape is for those that are not there either. The test tries all 71 entries of 8BitDo for Windows on virtual controllers, each button,
+stick and trigger alone: 154 checks passed. No real controller was tried.
+
+Of several controllers of one model that only the list knows, connected together, only the first one joined. Now they all do. Two virtual ones plugged in at the same picture of a race: before the correction the first was in
+port 1 and the second nowhere, with it they are in ports 1 and 2. The other controller tests pass as before, with `left-stick.patch` and `late-depth.patch` behind it.
+
+**A lost controller costs less time.** `pad-ports.patch` now has the switch `PS2_PAD_EMPTY` from the same port. This game does not pause when it sees an empty port, it only needs time to set the controller up again. With the
+controller gone for 60 frames at the start of a race and the accelerator pressed again right after, the car did 11 mph 150 frames after the controller went without the switch and 33 mph with it. So the game never sees the port empty.
+
+## 2026-12-27 · 16:9
+
+The game has no 16:9 option. It keeps how much the picture is squeezed sideways in a table with three rows: the whole screen, and the upper and lower half for two players, 1.0 on both discs. `--widescreen` writes 0.75 there
+(`tools/view.py`), so a third more is seen to the sides, and shows the picture as 16:9. Two of the three places come from the widescreen patches in [pcsx2_patches](https://github.com/PCSX2/pcsx2_patches). The program always writes the
+values, 1.0 without the option, so that a quick save made in one format takes on the other when it is loaded.
+
+**Nothing is missing at the edges.** `tools/check_wide.py` drives each recorded lap twice, at 16:9 and with a view that is half as wide again. In its middle, the wider picture shows the same scene, with the edges of the 16:9 picture
+well inside the view, so whatever the game leaves out too early would be there only in the wider one. I looked at the eight pictures of each run that differ most: only the race display, the dark frame around the picture and the
+brightness of the road differ.
+
+| US disc | Pictures compared |
+| --- | --- |
+| Rev City, Marco Strada, Tsukuba, Speediapolis Ring, Mystic Caveway, Mirage Crossing, one lap each | 59, 49, 44, 44, 63, 100 |
+| Replay of the Rev City lap | 153 |
+| Rev City with each of the two other cameras | 95, 95 |
+| Two players in Rev City, two virtual controllers | 65 |
+
+Tsukuba's road shines in the sun, and in some corners more so the wider the view is: a piece of road had a brightness of 57 of 255 at 4:3 and 93 at 16:9 in the clearest case, and the same in most pictures. Other courses, the career
+and the car views in the menus were not looked at. On the European disc the same three values are 1.0 in the boot program. Its picture at 16:9 was looked at in the menus, at the start in Rev City and along
+a wall there: more at both sides, the same drive with the same times and speeds.
+
+**Without the option nothing changes.** The five recorded laps of `tools/check_laps.py`, now with the written 1.0 values, give the stored pictures again.
+
+## 2026-12-27 · The sun in the picture
+
+A player with a Ryzen 7 5800X and an RX 6900 XT saw slow seconds in groups at 4x. They come from the sun. While it is in view, the game reads 8 x 8 values of the depth buffer back at the end of every picture (192 bytes; is
+something in front of the sun?) and looks at them in its next picture. The program waited for the drawing thread and for the whole graphics card at each of these reads, up to once per picture.
+
+`patches/late-depth.patch` moves the wait: the read is noted and copied on the card in its place among the drawing, and the function that looks at the values waits for them when it starts. Which function, where the values lie and how many
+there are stand in `tools/build.py` for both discs. `tools/depth_reads.py` found them: `depth_reads.py PROGRAM` lists the functions that turn the bus towards main memory and their callers, `depth_reads.py PROGRAM ADDRESS SIZE` every function
+that forms an address in the values. On both discs it is a single one.
+
+| Rev City, 4x, window, eight short runs each in turn | before | now |
+|---|---|---|
+| sun in the picture, median time per picture | 34.7 ms | 24.8 ms |
+| no sun | 22.5 ms | 22.6 ms |
+
+The machine was busy with other work: compare the columns, the times themselves say nothing about a player's computer.
+
+**Checked on the American disc**, with `PS2_LATE_DEPTH=test`, which fills the place with A5 until the values are there, against `PS2_LATE_DEPTH=0`, which waits at the read as before. All with the drawing thread (`PS2_THREADS=1`): a run
+without a window has none and then the patch does nothing, so the usual comparison of the laps does not test it.
+
+- The whole state in the middle of a read, just before the values are used, and 950 pictures later: the same without a card, and at 1x and 4x on a card, except for bytes that nothing uses. One is the upper half of register v0, which keeps
+  the A5 of the last quadword read. The other is a buffer for one pixel whose fill count is 0; it differs only on the card.
+- A state saved between the read and the use waits for the values. Going on from it gives the same pictures and, 950 pictures later, the same state (without a card).
+- Hardware breakpoints on all 192 bytes during 100 pictures with the sun: only the read-back itself and that one function touch them.
+- The five laps from power-on, on a card at 1x: all 560 pictures are the same with the old and with the late wait. The sun is read in Tsukuba and Mirage Crossing. (With the drawing thread the laps cannot be compared under
+  `PS2_TEST_DRAW_EVERY`: what is left out then changes from run to run, also with the old wait. `tools/check_laps.py --gs vulkan --env PS2_TEST_DRAW_EVERY=0` draws everything.)
+- European disc, 15,000 pictures from power-on into a race in Rev City, on a card at 1x: all 300 pictures compared are the same, the state too except for that one-pixel buffer. More than 150 reads came late. (The recorded steering ends at a wall, so it is not a whole lap.)
+
+Not checked: AMD and Intel cards and Direct3D 12.
+
+Up to 0.1.4 one fault was left: if a quick save is loaded in the few instructions between the start of the game's read and its first value, the copy's buffer stays in use, and the program ends at the next copy ("Buffer is still mapped").
+The game itself cannot get there: its function reads all 192 bytes, or gives up only after 16.7 million looks at a transfer that never ends. Found by reading the program of both discs, not seen in a run. 1.0.0 corrects it, see below.
+
+## 2026-12-27 · A computer without a usable graphics card
+
+A player with an i3-4005U (Intel HD Graphics of 2013) could not start 0.1.3 on Windows. Intel [took Direct3D 12 out](https://www.intel.com/content/www/us/en/support/articles/000057520/processors.html) of the driver for this chip
+because of a security hole, and there is no Vulkan for it on Windows. What is left is Microsoft's Basic Render Driver, a graphics card that a program only plays. The runner took it as a last resort and crashed inside
+`d3d10warp.dll` while it built the draw programs, before the game started. The log ends there, so the call is most likely the one that creates a compute pipeline. It was not reproduced: on GitHub's Windows Server 2022, with the same driver by name, the runner of this version made all its draw programs and
+ran on. So it also depends on the version of Windows or on the processor.
+
+`patches/no-software-card.patch` passes over such a card as if there were none, also when `--api` asks for one. The runner's own software renderer draws, and a note over the picture names the cause for 12 seconds. The setup says it too.
+
+- Checked on Linux in a window: no driver at all, a software driver (lavapipe), the same asked for by name, and with a controller plugged in at the same time. Each start ran to its end with the note. With `PS2_GPU_SOFTWARE_ADAPTER=1`
+  the runner takes the software driver as before. A real card is used as before.
+- `tools/check_package.py` now starts the runner the way a player does, without choosing an API. The machines that build the Windows package have the Basic Render Driver, so each package shows that this start works. There it also starts once
+  with that driver allowed and prints what happens. First run: the driver was passed over and the start ended as it should.
+- That check also showed that the step of the setup that prepares the graphics card could never work on a Mac: it opens its window without a screen, and SDL offers no Metal there. It said so in the setup and went on. Now it does without
+  such a window.
+
+**It is too slow to play like that.** In a race with six cars the software renderer needs about 600 million processor cycles for a picture (E-cores of an i5-13500, 300 pictures; lavapipe: about 1,000 million), nearly all in one thread.
+Two cores at 1.7 GHz have 3,400 million a second in all: at best 5 pictures a second instead of 60. This is counted in cycles, not measured on such a computer.
+
+**A line in the log for each slow second** (`patches/slow-seconds.patch`, for 0.1.4). A second below 95 % of the speed writes the load of the processor, and how often and how long the program waited for values that the game reads back from
+the card. Two players saw slow stretches at 4x, one with an RX 6900 XT, one with an RX 7600, and the log could not say why. The sun explains the first. For the second (25 to 34 pictures a second for 20 seconds) it is likely, because the
+old wait gave about 29 at 4x on the card used here, but not proven.
+
+Seen on a card at 4x with the sun in the picture: with the old wait each such second has a wait for every picture, 38 to 43 of them; the late wait has them too, but waits less than half as long. Without the sun there are none.
+The load of the card is left out on purpose: the figure in the title is an estimate from a few steps and showed 2 % where the card was working.
+
+**The sun once more**, with this build, because one long run seemed to contradict the first measurement. Again eight short runs each in turn at 4x: 53.8 ms for a picture with the old wait and 31.4 ms with the late one while the sun is in
+view (the slowest late run 35.7, the fastest old one 48.2), 23.8 and 22.5 ms without the sun. The machine was busier than the first time; only the comparison counts.
+
+## 2026-12-27 · Release 0.1.4
+
+Version 0.1.4 was built by the [workflow](../.github/workflows/packages.yml) from commit 096cdf5 and published on 27 December 2026. The finished files were checked before that:
+
+- **All six files** fit their checksums and hold the same runtime sources and tools on all three systems. The EXE and the AppImage name themselves 0.1.4.
+- **The EXE under Wine**, with Wine's own .NET: it accepts both real discs and begins both setups, until the compiler runs. It refuses another game's disc by name, and a file that is no disc.
+- **The AppImage as an update over 0.1.3**, with a saved career and a changed `keys.ini`: the setup ran by itself, 54 vector programs were ready, and the new build replaced the former one. The game ran 1,500 frames in full screen on a
+  virtual screen and said "Load successful". Card and keys stayed the same. This ran with the files of commit 18b4e43, which name themselves 0.1.4-dev; what is inside is the same except for the version, the build date and marks that
+  compilers and the Mac's signature set anew in each build.
+- **A Linux package of commit 72d2637**, one correction of a note on the screen earlier: the whole setup with each disc, and with the US disc a start with every setting for RecompLauncher.
+- **GitHub's machines** built and started the packages of all three systems without game data, the Mac with Metal.
+
+Not tested with the finished files: writing a save, the EXE's window and its download of the build tools, a race on a real Windows PC, macOS with a disc, SteamOS, AMD and Intel cards, the start through RecompLauncher, and playing by hand.
+
+## 2026-12-27 · Keys for driving, the hint at the start and a setup that goes on (for 1.0.0)
+
+**Keys.** The game accelerates only with Cross, brakes only with Square and steers only with the left stick; the D-pad and the right stick do nothing in a race. Up to 0.1.4 this meant Space and B for the pedals beside A and D.
+Now Up or W accelerates and Down or S brakes, but the same keys must also move through the menus. `driving-keys.patch` settles this in the runner: the game calls one function for every picture in which a player drives a car
+(`0x146500` on the US disc, `0x147B58` on the European one), and only within three pictures after such a call the keys count as Cross and Square. In the pause menu the function is not called, so there they only move the selection.
+A `keys.ini` that still holds the old default keys gets the new ones once; one with a changed key stays as it is.
+
+Tested with real key presses in a window on a virtual screen, US disc, in a race in Rev City. The test read what the game stores for the car (`0x376F08`) while each key was held:
+
+| Keys | The game stores |
+| --- | --- |
+| Up, W, Enter | accelerator, full |
+| Down, S, Left Ctrl | brake, full |
+| Left, A, Right, D | steering, growing to the side; also together with the accelerator |
+| Space, Left Shift, E, Q | handbrake, clutch, gear up, gear down |
+
+C changed the view and V the driving display. Escape paused the race; there Up, Down, W and S moved the selection and the game stored nothing for the car. Escape again, or Enter on "Continue", went back to the race with the same view, and Up accelerated at once.
+In the options menu each press moved one line, Enter opened a page and Escape left it.
+
+The European disc, judged by the pictures of a race in Rev City: Up and W accelerate, Down and S brake, Left and D steer, Space sets the handbrake, and the pause menu behaves the same.
+
+**Reverse.** With automatic gears Q (L2) selects reverse once the car stands; the accelerator then drove it backwards at 52 mph, and E (R2) went back to first gear. Holding the brake at a standstill does nothing.
+
+**The hint** "F1: menu and quit" stands at the top for five seconds after the start (`start-hint.patch`, `PS2_START_HINT=0` turns it off).
+
+**The setup** stopped when the vector programs could not be prepared, although the game was already built. Now it says so and goes on, and the game compiles them while it runs. The change and its test come from my port of Wangan Midnight.
+
+**Options without a disc.** The AppImage and the Windows EXE stopped when they were started with options but without `--disc`, although a start without options remembers the image. Now they take that one. The change and its test come from my port of Kaido Battle 2.
+RecompLauncher always names the disc and was not affected.
+
+## 2026-12-27 · A quick save loaded while the sun is read (for 1.0.0)
+
+`late-depth-places.patch` from my port of Rumble Racing gives up a started read cleanly and starts the next one in another buffer. To force the fault I started every read twice. 0.1.4's form ended the program at the first such read, at 1x and at 4x; with the patch all 171 compared
+pictures of a drive in Rev City were the same as with the old way of waiting for the card. Without the forced fault the pictures of the old and the new form are the same too:
+
+| Drive | Pictures compared | Different |
+| --- | --- | --- |
+| Rev City, US disc, 1x and 4x | 171 each | 0 |
+| Tsukuba, US disc | 96 | 0 |
+| Mirage Crossing, US disc | 152 | 0 |
+| Rev City, European disc | 300 | 0 |
+
+The processor time per picture did not grow (medians of five runs each: 40.9 ms before and 41.5 ms after with the sun in view, 38.6 and 40.1 ms without). These runs shared a busy computer, so they only show that nothing became much slower.
+
+## 2026-12-27 · Packages before 1.0.0
+
+A Linux package with the code of 1.0.0 (it names itself 1.0.0-dev), on a virtual screen and with the software renderer:
+
+- **The AppImage as an update over the published 0.1.4**, US disc, started with only `--widescreen`: it found the disc image of the last time, the setup ran by itself, and the new build replaced the former one. A saved career, a quick save made by 0.1.4 and a
+  `keys.ini` with one changed key stayed the same. The quick save loaded, and the game ran on from it into the opening film.
+- **An untouched `keys.ini` of 0.1.4** got the new keys at the next start.
+- **The hint** stood on the black picture before the first logo and was gone when the logo came.
+- **RecompLauncher's profile**, US disc: the setup step refused a wrong file and finished with the real disc, and the game started with every setting.
+- **The European disc**: setup, then a start with a saved career, which loaded. The game then asks for the driving assist, as it always does.
+
+54 vector programs were ready in each setup. Not tested here: a graphics card, the EXE and the Mac package, playing by hand.

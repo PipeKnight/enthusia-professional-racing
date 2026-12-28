@@ -9,6 +9,7 @@ import subprocess
 import sys
 
 from disc import program_in, video_mode
+import view
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -35,6 +36,7 @@ def main():
     parser.add_argument("--inputs", type=Path, help="replay inputs.txt from a --pilot run as plain pad input")
     parser.add_argument("--env", action="append", default=[], metavar="PS2_NAME=VALUE")
     parser.add_argument("--build", default="build", help="folder of the runner under --work, such as build-avx2")
+    parser.add_argument("--squeeze", type=float, help="width of the 3D view, see tools/view.py: 0.75 is what --widescreen of the program sets")
     parser.add_argument("--window", action="store_true", help="go through the window code, which reads controllers")
     parser.add_argument("--wheel", type=Path, help="wheel calibration (wheel.ini) for the wheel layout, with --window")
     args = parser.parse_args()
@@ -63,6 +65,9 @@ def main():
             for bit, name in ((14, "cross"), (15, "square")):
                 if buttons >> bit & 1:
                     command += ["--press", f"{frame}:{name}:{end - frame}"]
+    if args.squeeze:
+        (out / "view.txt").write_text(view.values(program, args.squeeze))
+        command += ["--patches", out / "view.txt", *(["--widescreen"] if args.squeeze != view.ORIGINAL else [])]
     if args.resume:
         command += ["--load-state", args.resume.resolve(strict=True)]
     if args.save:
