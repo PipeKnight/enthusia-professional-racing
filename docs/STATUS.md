@@ -1095,11 +1095,16 @@ The translator skipped instructions behind a branch without saying so; `toggle-d
 | Brake to picture | 4 pictures at both rates, so 67 instead of 80 ms inside the game |
 | Memory card | a career saved at 50 Hz is loaded at 60 Hz |
 | Replays | saved, listed, and loaded as a ghost at 60 Hz; under the name used at 50 Hz the list does not show them, and both kinds fit on one card |
+| Whole lap against such a ghost | it starts in the same picture as the car, stays within half a metre of the drive it was saved from, and the game compares the two lap times |
+| Memory card saved at 60 Hz | a career begun and saved at 60 Hz is loaded at 50 and at 60 Hz |
+| Driving Revolution, stage 1, with the inputs of the US recording | at 60 Hz the car is within half a millimetre of its place on the US disc in all 1,798 pictures: rank S, 10,200 points on both. At 50 Hz the same inputs clear the stage with rank A and 10,000 points |
+| Two players in Rev City, two virtual controllers | both halves of the picture right for the first 25 s of driving; the race clock runs 24.0 s in 1,440 pictures at 60 Hz and 18.0 s in 900 at 50 Hz |
+| Setup from this source, European disc | finished without network; it starts at 60 and at 50 Hz as set |
 
 **Films.** The film player starts a new picture at every second refresh: 25 a second at 50 Hz, as these films need, but 30 at 60 Hz. The picture of the opening film ran up to 2.6 s ahead of its sound. At 60 Hz the player now reads a value that the runner sets
 25 times a second (`part-time-values.patch`). At eight moments of the film the picture is then 6.2 s and the sound 6.14 s earlier than at 50 Hz, in steps of 0.1 s. Both are earlier because the menus before it pass sooner.
 
 **Replays** seem to hold the player's input for each picture (`key0.rep`), so they fit only one rate. At 60 Hz their folders on the card begin with BESLES-53126 instead of BESLES-53125.
 
-Not checked: a card saved at 60 Hz and loaded at 50, a whole race against a loaded ghost, two players, Driving Revolution, and the speed on a weak computer. The work per picture is that of the US disc.
+Not checked: a whole race for two players, Driving Revolution from stage 2 on, a replay of 50 Hz under the name of 60 Hz, playing by hand, and the speed on a weak computer. The work per picture is that of the US disc.
 Five numbers that differ between the programs were left as they are, because their meaning is not clear (`2043D8`, `138CB8`, `13A5AC`, `1C6CE8`, and a group at `1E0608`). The pictures in the background of the main menu change a fifth faster at 60 Hz.
