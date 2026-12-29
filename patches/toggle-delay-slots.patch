@@ -1,0 +1,27 @@
+Switch instructions in delay slots too (--toggles)
+
+By PipeKnight. The translator can write two versions of an instruction and choose between them by a variable of the game (--toggles). It left out
+instructions behind a branch without saying so. They are switched now as well. Nothing changes without --toggles.
+
+diff --git a/recomp/codegen.cpp b/recomp/codegen.cpp
+--- a/recomp/codegen.cpp
++++ b/recomp/codegen.cpp
+@@ -317,7 +317,7 @@
+     }
+ 
+     // Both versions of a switched instruction, chosen by the game variable when it runs. Only plain instructions can be
+-    // switched (no branch, no delay slot).
++    // switched, in their place or in the delay slot of a branch.
+     void toggled(const Insn &i, const Toggle &t) {
+         const Insn alt = decode(t.word, i.pc);
+         if (flow(alt.op) != Flow::None || alt.op == Invalid) throw std::runtime_error(std::format("toggle at {:08X}: the other version is not a plain instruction", i.pc));
+@@ -408,7 +408,8 @@
+         if (ds.op == Invalid) return std::format("stop(c, {}, \"unsupported delay slot\"); return;", pc(ds.pc));
+         std::string text;
+         capture_ = &text;
+-        simple(ds);
++        if (const auto t = options_.toggles.find(ds.pc); t != options_.toggles.end()) toggled(ds, t->second);
++        else simple(ds);
+         capture_ = nullptr;
+         return text;
+     }

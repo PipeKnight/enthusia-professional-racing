@@ -11,6 +11,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # the portable Python does not add it
 import backend
+import rate
 
 ROOT = Path(__file__).resolve().parents[1]
 EXE = ".exe" if os.name == "nt" else ""
@@ -109,6 +110,8 @@ def main():
         command += ["--late-depth", LATE_DEPTH[info["program"]]]
     if info["program"] in DRIVING:
         command += ["--driving", DRIVING[info["program"]]]
+    if info["program"] in rate.NUMBERS:
+        command += ["--toggles", ROOT / "tools" / rate.NUMBERS[info["program"]]]
     if args.entries:
         command += ["--entries", args.entries]
     report = subprocess.run(command, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)

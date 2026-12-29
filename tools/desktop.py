@@ -23,6 +23,7 @@ import controls
 from build import EXE, ROOT
 import disc as discs
 import linux_tools
+import rate
 import together
 import vectors
 import view
@@ -254,7 +255,7 @@ def slot_for(base, serial, elf):
     key = hashlib.sha256(elf)
     key.update(backend.revision().encode())
     key.update(subprocess.check_output([compiler, "--version"]))
-    for name in ("build.py", "disc.py", "desktop.py", "linux_tools.py", "vectors.py", ENTRIES[serial]):
+    for name in ("build.py", "disc.py", "desktop.py", "linux_tools.py", "vectors.py", "rate.py", "sixty-europe.txt", ENTRIES[serial]):
         key.update((ROOT / "tools" / name).read_bytes())
     return base / key.hexdigest()[:20], compiler
 
@@ -333,8 +334,11 @@ def play(args, slot, info, image, compiler):
     elif args.scale:
         env.update(PS2_SCALE="2" if args.scale == "auto" else args.scale, PS2_AUTO_SCALE="1" if args.scale == "auto" else "0")
     values = slot / "view.txt"
-    values.write_text(view.values(info["program"], view.WIDE if args.widescreen else view.ORIGINAL))
-    command = [*runner_command(slot, info, image), "--game-dir", str(data), "--quick-dir", str(data), "--patches", str(values),
+    sixty = rate.sixty(info["program"], args.refresh)
+    values.write_text(view.values(info["program"], view.WIDE if args.widescreen else view.ORIGINAL) + sixty)
+    quick = data / "quick saves 60 Hz" if sixty else data  # a quick save holds the rate it was made at
+    quick.mkdir(exist_ok=True)
+    command = [*runner_command(slot, {**info, "video": "--ntsc"} if sixty else info, image), "--game-dir", str(data), "--quick-dir", str(quick), "--patches", str(values),
                "--fullscreen" if args.fullscreen else "--window"]
     if args.widescreen:
         command.append("--widescreen")
@@ -369,6 +373,8 @@ def main():
     p.add_argument("--fullscreen", action="store_true")
     p.add_argument("--widescreen", action="store_true",
                    help="16:9 with more to see at both sides; the race display and the menus are stretched, since the game has them for 4:3 only")
+    p.add_argument("--refresh", choices=("disc", "60"), default="disc",
+                   help="60: the European disc at 60 pictures a second, with quick saves of its own; the US disc always runs at 60")
     p.add_argument("--vsync", choices=("on", "off"))
     p.add_argument("--no-card", action="store_true")
     p.add_argument("--frames", type=int, help="stop after this many frames")

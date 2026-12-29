@@ -56,6 +56,9 @@ logs are kept in the data folder: `%LOCALAPPDATA%\EnthusiaRecomp`, `~/.local/sha
 - **Widescreen:** `--widescreen`, or Picture format in RecompLauncher (from 0.1.4), shows 16:9 with a third more to see at both sides, also for two
   players. The race display and the menus are stretched, because the game has them for 4:3 only. In some corners of Tsukuba the sun shines more brightly
   on the road than in 4:3. The default stays 4:3 as on the PS2.
+- **60 Hz with the European disc:** `--refresh 60`, or Refresh rate in RecompLauncher. The disc's own 50 Hz stays the default. The game then runs like the US edition, at the right speed,
+  and answers a button about 13 ms sooner. Career, records and settings on the memory card are shared. Replays and quick saves are kept apart, because they only fit the rate they were made at.
+  With the same driving a car gets 1 to 2 % further than at 50 Hz, as with the US disc, so lap times of the two rates are not quite comparable.
 - `--controls racing-triggers` puts accelerator and brake on the triggers and leaves the buttons free.
 - `--controls wheel` is for a steering wheel.
 - `--help` lists every option.

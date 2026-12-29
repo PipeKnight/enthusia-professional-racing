@@ -127,3 +127,5 @@ slow-seconds.patch
 driving-keys.patch
 start-hint.patch
 vu1-prepare-programs.patch
+toggle-delay-slots.patch
+part-time-values.patch

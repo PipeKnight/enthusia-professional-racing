@@ -27,7 +27,7 @@ APP_ID = "io.github.PipeKnight.Enthusia"
 PROFILE = ROOT / "recomplauncher.json"
 PACKAGING = ROOT / "packaging"
 FOLDERS = ("cmake", "runtime", "recomp", "host", "tests")  # of the runtime
-TOOLS = ("tools/backend.py", "tools/build.py", "tools/controls.py", "tools/desktop.py", "tools/disc.py", "tools/together.py", "tools/vectors.py", "tools/view.py",
+TOOLS = ("tools/backend.py", "tools/build.py", "tools/controls.py", "tools/desktop.py", "tools/disc.py", "tools/together.py", "tools/vectors.py", "tools/view.py", "tools/rate.py", "tools/sixty-europe.txt",
          *(f"third_party/gamecontrollerdb/{name}" for name in ("gamecontrollerdb.txt", "LICENSE", "COMMIT")),
          "tools/linux_tools.py", "tools/linux-sdk.explicit",
          *(f"tools/{name}" for name in ENTRIES.values()), *(f"tests/{name}.route" for name in (*ROUTES, EUROPE)))

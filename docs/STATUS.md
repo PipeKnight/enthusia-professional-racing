@@ -1058,3 +1058,29 @@ Not counted: two players, replays, the courses that are locked at first and Driv
 **The count of the prepared programs (2026-12-28).** The setup compared the number of places it asked for with the number of programs that the next start loaded. The generator may leave a place to the interpreter, and then the setup
 would have thrown all prepared programs away, although all was well. It now counts the programs that were made. The fix comes from my port of Battle Gear 3 (62633fa). With both supported discs both numbers have been equal in every setup so far,
 in 1.0.0 as well, so no player should have met this. The new test fails with the old count and passes with the new one.
+
+## 2026-12-29 · The European disc at 60 Hz (setting, not released)
+
+The European program moves everything in steps of 1/50 s and counts many times in pictures. The US program holds the same places with the numbers for 60, so both programs were laid over each other. `tools/sixty-europe.txt` names the 493 places that differ
+for this reason. The translated game holds both versions of these instructions and chooses by a word that the game leaves unused (`--toggles` of the translator, `tools/rate.py`). Nine of the places lie in functions that nothing calls, so they are not translated.
+The translator skipped instructions behind a branch without saying so; `toggle-delay-slots.patch` corrects that.
+
+| Check | Result |
+| --- | --- |
+| Setting off, race in Rev City | 100 pictures and the whole sound the same as with the build before |
+| Same throttle, brakes and steering by time at 60 Hz and with the US disc, Time Attack in Rev City | the car's place is the same in all 1,801 pictures, a crash included |
+| The same drive at 50 Hz | 119.8 m instead of 121.6 m after 5 s; the two discs differ in the same way |
+| Race clock | 8.000 s for 8 s of play, 50 and 60 Hz |
+| Sound | same length, same pitch of the music at four moments |
+| Picture | mode NTSC, all 448 lines, race display and menus in their places |
+| Brake to picture | 4 pictures at both rates, so 67 instead of 80 ms inside the game |
+| Memory card | a career saved at 50 Hz is loaded at 60 Hz |
+| Replays | saved, listed, and loaded as a ghost at 60 Hz; under the name used at 50 Hz the list does not show them, and both kinds fit on one card |
+
+**Films.** The film player starts a new picture at every second refresh: 25 a second at 50 Hz, as these films need, but 30 at 60 Hz. The picture of the opening film ran up to 2.6 s ahead of its sound. At 60 Hz the player now reads a value that the runner sets
+25 times a second (`part-time-values.patch`). At eight moments of the film the picture is then 6.2 s and the sound 6.14 s earlier than at 50 Hz, in steps of 0.1 s. Both are earlier because the menus before it pass sooner.
+
+**Replays** seem to hold the player's input for each picture (`key0.rep`), so they fit only one rate. At 60 Hz their folders on the card begin with BESLES-53126 instead of BESLES-53125.
+
+Not checked: a card saved at 60 Hz and loaded at 50, a whole race against a loaded ghost, two players, Driving Revolution, and the speed on a weak computer. The work per picture is that of the US disc.
+Five numbers that differ between the programs were left as they are, because their meaning is not clear (`2043D8`, `138CB8`, `13A5AC`, `1C6CE8`, and a group at `1E0608`). The pictures in the background of the main menu change a fifth faster at 60 Hz.

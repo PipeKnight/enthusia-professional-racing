@@ -1,0 +1,44 @@
+Write a value in some pictures only (--patches, place 2)
+
+By PipeKnight. A line "2 ADDRESS BYTES VALUE" writes 1 in N of every D pictures and 0 in the others, with N in the upper and D in the lower 16 bits
+of VALUE. A game's film player that starts a new picture at every second refresh can so keep the speed of its film at another refresh rate.
+The number of the picture alone decides, so a quick save goes on in step. Nothing changes without such a line.
+
+diff --git a/runtime/include/ps2/system.hpp b/runtime/include/ps2/system.hpp
+--- a/runtime/include/ps2/system.hpp
++++ b/runtime/include/ps2/system.hpp
+@@ -24,7 +24,7 @@
+ };
+ 
+ struct Patch {
+-    std::uint8_t place;
++    std::uint8_t place;  // 0: once, before the first instruction; 1: after every picture; 2: 1 in some pictures and 0 in the others, see apply_patches
+     std::uint8_t bytes;
+     std::uint32_t address;
+     std::uint64_t value;
+diff --git a/runtime/src/system.cpp b/runtime/src/system.cpp
+--- a/runtime/src/system.cpp
++++ b/runtime/src/system.cpp
+@@ -308,12 +308,17 @@
+ void apply_patches(bool boot) {
+     if (g_other_program) return;   // the patches are for the boot program's memory
+     for (const Patch &p : g_options.patches) {
+-        if (boot ? p.place == 1 : p.place == 0) continue;
++        if (boot != (p.place == 0)) continue;
++        std::uint64_t value = p.value;
++        if (p.place == 2) {  // N of every D pictures
++            const std::uint64_t n = p.value >> 16 & 0xFFFFu, d = std::max<std::uint64_t>(p.value & 0xFFFFu, 1);
++            value = (g_frames + 1) * n / d != g_frames * n / d;
++        }
+         switch (p.bytes) {
+-        case 1: st8(p.address, static_cast<std::uint8_t>(p.value)); break;
+-        case 2: st16(p.address, static_cast<std::uint16_t>(p.value)); break;
+-        case 4: st32(p.address, static_cast<std::uint32_t>(p.value)); break;
+-        default: st64(p.address, p.value); break;
++        case 1: st8(p.address, static_cast<std::uint8_t>(value)); break;
++        case 2: st16(p.address, static_cast<std::uint16_t>(value)); break;
++        case 4: st32(p.address, static_cast<std::uint32_t>(value)); break;
++        default: st64(p.address, value); break;
+         }
+     }
+ }

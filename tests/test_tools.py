@@ -1,4 +1,5 @@
 """Checks of the disc reader and the player's options with made-up images. No game data."""
+import argparse
 import contextlib
 import io
 import json
@@ -11,6 +12,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 import zipfile
 import zlib
 
@@ -192,9 +194,36 @@ class Player(unittest.TestCase):
         """RecompLauncher remembers the position of a choice, not its name. New ones go to the end of the list."""
         settings = {s["id"]: [c["args"] for c in s["choices"]] for s in json.loads((ROOT / "recomplauncher.json").read_text(encoding="utf-8"))["settings"]}
         released = {"display": [[], ["--fullscreen"]], "picture-format": [[], ["--widescreen"]], "render-scale": [[], ["--scale", "1"], ["--scale", "2"]],
-                    "controller-layout": [["--controls", "classic"], ["--controls", "racing-triggers"], ["--controls", "wheel"]]}
+                    "controller-layout": [["--controls", "classic"], ["--controls", "racing-triggers"], ["--controls", "wheel"]],
+                    "refresh-rate": [[], ["--refresh", "60"]]}
         for name, choices in released.items():
             self.assertEqual(settings[name][:len(choices)], choices, name)
+
+    def test_sixty_is_for_the_european_disc_and_only_on_request(self):
+        import rate
+        self.assertEqual([rate.sixty(p, r) for p, r in (("SLES_531.25", "disc"), ("SLUS_209.67", "60"))], ["", ""])
+        self.assertTrue(rate.sixty("SLES_531.25", "60"))
+        switch = {line.split()[1] for line in rate.sixty("SLES_531.25", "60").splitlines()}
+        places = [line.split() for line in (ROOT / "tools/sixty-europe.txt").read_text().splitlines() if line and line[0] != "#"]
+        self.assertEqual(len({p[0] for p in places}), len(places))
+        self.assertTrue({p[2] for p in places} <= switch)
+
+    def test_sixty_changes_the_start_and_keeps_its_own_quick_saves(self):
+        info = {"program": "SLES_531.25", "video": "--pal"}
+        with tempfile.TemporaryDirectory() as temp:
+            data = Path(temp)
+            for refresh, video, quick in (("disc", "--pal", data), ("60", "--ntsc", data / "quick saves 60 Hz")):
+                args = argparse.Namespace(data_dir=data, api="auto", controls="classic", size=None, presentation="standard", vsync=None, scale=None, widescreen=False,
+                                          refresh=refresh, fullscreen=False, no_card=True, frames=None)
+                with mock.patch.object(desktop.subprocess, "run", return_value=mock.Mock(returncode=0)) as run, mock.patch.object(desktop, "environment", return_value={}), \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    desktop.play(args, data, info, data / "disc.iso", "clang++")
+                command = run.call_args.args[0]
+                self.assertIn(video, command)
+                self.assertNotIn({"--pal": "--ntsc", "--ntsc": "--pal"}[video], command)
+                self.assertEqual(command[command.index("--quick-dir") + 1], str(quick))
+                self.assertTrue(quick.is_dir())
+                self.assertEqual("37E3F0" in (data / "view.txt").read_text(), refresh == "60")
 
     def test_the_setup_counts_the_vector_programs_that_were_made(self):
         """The runner names the places it was asked for and, in brackets, the programs made. From my port of Battle Gear 3 (62633fa)."""

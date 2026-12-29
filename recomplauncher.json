@@ -49,6 +49,13 @@
         {"label": "Racing triggers", "args": ["--controls", "racing-triggers"]},
         {"label": "Steering wheel", "args": ["--controls", "wheel"]}
       ]
+    },
+    {
+      "id": "refresh-rate", "label": "Refresh rate", "in": "args",
+      "choices": [
+        {"label": "As on the disc: 50 Hz for Europe, 60 Hz for USA", "args": []},
+        {"label": "60 Hz with the European disc too, for less input lag", "args": ["--refresh", "60"]}
+      ]
     }
   ],
   "saves": ["{data}/Enthusia.ps2", "{data}/keys.ini"],

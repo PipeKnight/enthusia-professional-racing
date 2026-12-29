@@ -37,6 +37,7 @@ def main():
     parser.add_argument("--env", action="append", default=[], metavar="PS2_NAME=VALUE")
     parser.add_argument("--build", default="build", help="folder of the runner under --work, such as build-avx2")
     parser.add_argument("--squeeze", type=float, help="width of the 3D view, see tools/view.py: 0.75 is what --widescreen of the program sets")
+    parser.add_argument("--sixty", type=Path, help="data patches that switch the European edition to 60 Hz; the runner then follows the mode the game sets")
     parser.add_argument("--window", action="store_true", help="go through the window code, which reads controllers")
     parser.add_argument("--wheel", type=Path, help="wheel calibration (wheel.ini) for the wheel layout, with --window")
     args = parser.parse_args()
@@ -51,7 +52,7 @@ def main():
     if args.route:
         presses += [line.split("#")[0].strip() for line in args.route.read_text().splitlines()
                     if line.split("#")[0].strip()]
-    command = [work / args.build / "ps2run", program, "--disc", args.disc.resolve(strict=True), video_mode(program),
+    command = [work / args.build / "ps2run", program, "--disc", args.disc.resolve(strict=True), *(["--patches", args.sixty.resolve()] if args.sixty else [video_mode(program)]),
                "--game-dir", out, "--quick-dir", out, "--no-record", "--rtc", "17000", "--frames", str(args.frames),
                "--frame-every", str(args.every), "--frames-dir", out, "--misses", out / "misses.txt"]
     for press in presses:
