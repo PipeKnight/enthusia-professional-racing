@@ -34,7 +34,7 @@ def main():
     sys.path.insert(0, str(args.scripts.resolve()))
     import spec2_entry_seeds as seeds
     with tempfile.TemporaryDirectory() as temp:
-        subprocess.run([args.translator, args.program, "--out", temp], check=True, stdout=subprocess.DEVNULL)
+        subprocess.run([args.translator, args.program, "--out", temp], stdin=subprocess.DEVNULL, check=True, stdout=subprocess.DEVNULL)
         found = sorted(seeds.collect(args.program, Path(temp))["candidates"])
     # This program keeps vector microcode and DMA tags in the executable segment.
     if ranges := code_ranges(args.program):
