@@ -3,7 +3,7 @@
 ## Building with ps2nr
 
 This checkout uses [PipeKnight/ps2nr](https://github.com/PipeKnight/ps2nr)
-at `66b45270e204a3ab83f134ead6c286b1915c12f9`. Clone it beside this repository or set
+at `4814ac0986bfa44f2387a50639f03c59c9d61b11`. Clone it beside this repository or set
 `PIPEKNIGHT_PS2_SOURCE` to the checkout. Setup exports the game profile and verifies its
 SHA-256 offline. `patches/` records the original changes; the ps2nr profile replaces
 that patch series. The migration is still undergoing gameplay and platform checks.
@@ -100,7 +100,8 @@ The button layouts of controllers that SDL does not know come from the community
 
 The default keys that work as pedals only while a car is driven, the replacement of old default keys and the hint at the start come from my port of
 [WRC: Rally Evolved](https://github.com/PipeKnight/wrc-rally-evolved); the correction for reads that the game gives up comes from my port of
-[Rumble Racing](https://github.com/PipeKnight/rumble-racing). Both are MIT.
+[Rumble Racing](https://github.com/PipeKnight/rumble-racing). Both are MIT. How the setup finds
+the vector programs in the boot program comes from my port of [Kaido Battle 2](https://github.com/PipeKnight/kaido-battle-2), also MIT.
 
 The [ps2nr](https://github.com/PipeKnight/ps2nr) runtime and translator adapt ps2-native-recomp
 (MIT) by exoteric33 and the changes in [patches/](patches/order.txt), most of them shared with our
