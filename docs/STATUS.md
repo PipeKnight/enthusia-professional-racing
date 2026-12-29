@@ -1058,3 +1058,8 @@ Not counted: two players, replays, the courses that are locked at first and Driv
 **The count of the prepared programs (2026-12-28).** The setup compared the number of places it asked for with the number of programs that the next start loaded. The generator may leave a place to the interpreter, and then the setup
 would have thrown all prepared programs away, although all was well. It now counts the programs that were made. The fix comes from my port of Battle Gear 3 (62633fa). With both supported discs both numbers have been equal in every setup so far,
 in 1.0.0 as well, so no player should have met this. The new test fails with the old count and passes with the new one.
+
+**The start from a launcher on Windows (2026-12-29, for 1.0.1).** For `--direct` the Windows program closes its console when it has it for itself. The number of the closed input went on to Python, which copies the input for every program whose output it redirects.
+Depending on what the number belongs to by then, Windows answers "[WinError 50] The request is not supported" or error 6, and the game does not start although the setup is complete. Players reported it for two of my other ports; Enthusia has the same start program.
+Now every such start in the tools names an empty input, and the program hands one on itself. Both parts and their tests come from my port of Kaido Battle 2 (4139e38, 1a6b027). `tests/windows_launcher.py` compiles the real `Launcher.cs` and starts it in four ways;
+it needs Windows and runs with every build of the packages. Not seen: RecompLauncher starting the real game on a computer that had the error.
