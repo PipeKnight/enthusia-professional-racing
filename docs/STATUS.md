@@ -1119,4 +1119,7 @@ Five numbers that differ between the programs were left as they are, because the
 - **A closed setup** could leave compilers running until their file was done, because Ninja gives each its own process group. `together.py` is now that of my WRC port (e7a758f) with its two tests.
 - **An unknown boot program** gets no 60 Hz: another version of the disc is refused, as before, and the package check translates a made-up program without the places of the European one.
 
-Not checked yet with the finished files: all of this and the change for the FXC compiler.
+**Checked with a Linux package of this source**, before the finished files: its own package check; a whole setup with the European disc on two compile jobs in 1,298 s, with 15.2 s as the longest time without news and no step back;
+starts at 60 and at 50 Hz; a second start beside a running game, which ended with code 3 while the first game went on and its memory card stayed the same; a setup killed among 11 processes of the compiler, of which none was left after 4 s.
+
+The change for the FXC compiler needs Windows with Direct3D 12 and without DXC. It is compiled here, but nobody has seen it at work with this game.

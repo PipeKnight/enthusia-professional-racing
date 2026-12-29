@@ -343,7 +343,7 @@ def follow(lines):
     A build that goes on after an interruption has only a few steps left, so their number does not tell the two apart."""
     translated, shown, news = False, 0.0, time.monotonic()
     for line in lines:
-        step = re.match(r"\[(\d+)/(\d+)\] ", line)
+        step = re.match(r"\[([1-9]\d*)/(\d+)\] ", line)  # step 0 is a check that Ninja makes for itself
         if not step:
             print(line, end="", flush=True)
             translated = translated or re.match(r"\d+ units, ", line) is not None

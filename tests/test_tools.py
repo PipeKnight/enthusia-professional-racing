@@ -342,10 +342,10 @@ class Player(unittest.TestCase):
     def test_every_part_of_the_build_shows_progress(self):
         """Also the small translator, and a build that has only a few steps left after an interruption."""
         with contextlib.redirect_stdout(io.StringIO()) as said:
-            desktop.follow(["[1/2] Building CXX object a.o\n", "[2/2] Linking eerecomp\n", "80 units, 5 unsupported-instruction stops\n", "[1/300] b\n", "[3/300] b\n", "[300/300] b\n"])
+            desktop.follow(["[1/2] Building CXX object a.o\n", "[2/2] Linking eerecomp\n", "80 units, 5 unsupported-instruction stops\n", "[0/2] Re-checking globbed directories...\n", "[1/300] b\n", "[3/300] b\n", "[300/300] b\n"])
             desktop.follow(["[1/1] Linking eerecomp\n", "80 units, 5 unsupported-instruction stops\n", "[1/4] b\n", "a warning\n", "[4/4] b\n"])
         self.assertEqual(said.getvalue().splitlines(), [
-            "progress 0.04 Building the translator, 1 of 2", "progress 0.05 Building the translator, 2 of 2", "80 units, 5 unsupported-instruction stops",
+            "progress 0.04 Building the translator, 1 of 2", "progress 0.05 Building the translator, 2 of 2", "80 units, 5 unsupported-instruction stops", "[0/2] Re-checking globbed directories...",
             "progress 0.06 Compiling the game, 3 of 300", "progress 0.73 Compiling the game, 300 of 300",
             "progress 0.05 Building the translator, 1 of 1", "80 units, 5 unsupported-instruction stops", "progress 0.22 Compiling the game, 1 of 4", "a warning",
             "progress 0.73 Compiling the game, 4 of 4"])
