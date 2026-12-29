@@ -1078,7 +1078,7 @@ Not tested with the finished files: a race, a real Windows PC, the start through
 
 **For 1.0.2, not checked yet.** `scale-cache.patch` no longer prepares the shaders of unused resolutions at the start when Direct3D 12 falls back to the older FXC compiler. This change came after 1.0.1 and is not in its files.
 
-## 2026-12-29 · The European disc at 60 Hz (setting, not released)
+## 2026-12-29 · The European disc at 60 Hz (setting, for 1.0.2, off by default)
 
 The European program moves everything in steps of 1/50 s and counts many times in pictures. The US program holds the same places with the numbers for 60, so both programs were laid over each other. `tools/sixty-europe.txt` names the 493 places that differ
 for this reason. The translated game holds both versions of these instructions and chooses by a word that the game leaves unused (`--toggles` of the translator, `tools/rate.py`). Nine of the places lie in functions that nothing calls, so they are not translated.
@@ -1108,3 +1108,15 @@ The translator skipped instructions behind a branch without saying so; `toggle-d
 
 Not checked: a whole race for two players, Driving Revolution from stage 2 on, a replay of 50 Hz under the name of 60 Hz, playing by hand, and the speed on a weak computer. The work per picture is that of the US disc.
 Five numbers that differ between the programs were left as they are, because their meaning is not clear (`2043D8`, `138CB8`, `13A5AC`, `1C6CE8`, and a group at `1E0608`). The pictures in the background of the main menu change a fifth faster at 60 Hz.
+
+## 2026-12-29 · A second start and the progress of the setup (for 1.0.2)
+
+- **A second start.** The start keeps the lock of the setup folder as long as the game runs, so a second one never opened a second game, but it waited without a word until the first was closed. In some of my other ports a second game did
+  open, without a memory card. The holder of the lock now writes beside it whether it sets the game up or plays. A second start waits for a setup and says so; while the game runs it ends with "The game is already running. Close it before you start it again.", code 3.
+  The lock ends with the program that holds it, so nothing is left after a crash. The test uses two real processes.
+- **Progress.** The build of the translator, the vector programs and the races played unseen now report how far they are, and after five seconds without news every finished step of the compiler does. The races write a small picture every 100 pictures; the setup reads its number and deletes it.
+  From my port of Initial D: Special Stage (ebf8d96, 7733ea5) and R: Racing Evolution (6bd3de5). On Windows the download of the build tools reports too.
+- **A closed setup** could leave compilers running until their file was done, because Ninja gives each its own process group. `together.py` is now that of my WRC port (e7a758f) with its two tests.
+- **An unknown boot program** gets no 60 Hz: another version of the disc is refused, as before, and the package check translates a made-up program without the places of the European one.
+
+Not checked yet with the finished files: all of this and the change for the FXC compiler.

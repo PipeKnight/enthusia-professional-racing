@@ -339,8 +339,103 @@ class Player(unittest.TestCase):
             image.unlink()
             self.assertIn("no disc image known yet", start("--prepare").stderr)
 
+    def test_every_part_of_the_build_shows_progress(self):
+        """Also the small translator, and a build that has only a few steps left after an interruption."""
+        with contextlib.redirect_stdout(io.StringIO()) as said:
+            desktop.follow(["[1/2] Building CXX object a.o\n", "[2/2] Linking eerecomp\n", "80 units, 5 unsupported-instruction stops\n", "[1/300] b\n", "[3/300] b\n", "[300/300] b\n"])
+            desktop.follow(["[1/1] Linking eerecomp\n", "80 units, 5 unsupported-instruction stops\n", "[1/4] b\n", "a warning\n", "[4/4] b\n"])
+        self.assertEqual(said.getvalue().splitlines(), [
+            "progress 0.04 Building the translator, 1 of 2", "progress 0.05 Building the translator, 2 of 2", "80 units, 5 unsupported-instruction stops",
+            "progress 0.06 Compiling the game, 3 of 300", "progress 0.73 Compiling the game, 300 of 300",
+            "progress 0.05 Building the translator, 1 of 1", "80 units, 5 unsupported-instruction stops", "progress 0.22 Compiling the game, 1 of 4", "a warning",
+            "progress 0.73 Compiling the game, 4 of 4"])
+
+        self.assertIn("unsupported-instruction stops\", flush=True)", (ROOT / "tools/build.py").read_text())  # held back, it would come after the last step
+
+    def test_the_setup_shows_how_many_vector_programs_are_done(self):
+        """A stand-in for the runner compiles two files, makes a library of them and goes on with the next one."""
+        runner = """if True:
+            import pathlib, shutil, sys, time
+            work = pathlib.Path(sys.argv[1]) / "vu/work-1/src"
+            if sys.argv[sys.argv.index("--frames") + 1] == "1":
+                print("[vu-live +0.0s] loaded 5 compiled vector programs from 2 files in vu")
+                print("[ee] stopped after 1 frames, 5 cycles: frame limit reached")
+                raise SystemExit
+            def make(name, programs):
+                (work / f"vu1_{name}.cpp").write_text("void vu1_x(Vu0Regs &r, std::uint8_t *mem) {\\n}\\n" * programs)
+                (work / f"vu1_{name}.o").write_text("")
+                time.sleep(2.2)
+            work.mkdir(parents=True)
+            make("000", 2)
+            make("001", 1)
+            shutil.rmtree(work.parent)
+            print("[vu-live +9.1s] 4 new vector programs compiled in 9.0 s (3 with jump targets; generate 0.4, compile 8.1, link 0.5), switched in", flush=True)
+            work.mkdir(parents=True)
+            make("000", 2)
+            shutil.rmtree(work.parent)  # for a moment nothing says that these two are done
+            pictures = pathlib.Path(sys.argv[sys.argv.index("--frames-dir") + 1])
+            (pictures / "frame_00050.ppm").write_text("")
+            time.sleep(2.2)
+            print("[vu-live +12.1s] 2 new vector programs compiled in 3.0 s (2 with jump targets; generate 0.1, compile 2.4, link 0.5), switched in", flush=True)
+            for number in (100, 200, 7800):
+                (pictures / f"frame_{number:06d}.ppm").write_text("")
+                if number != 100:
+                    time.sleep(2.2)
+            pathlib.Path(sys.argv[1], "menu.state").write_text("")
+            print(f"[ee] stopped after {sys.argv[sys.argv.index('--frames') + 1]} frames, 5 cycles: frame limit reached")
+            """
+        images = [(f"0_{n:04X}.bin", b"") for n in range(6)]
+        with tempfile.TemporaryDirectory() as temp, contextlib.redirect_stdout(io.StringIO()) as said, mock.patch("vectors.images", return_value=images), mock.patch.object(desktop, "QUIET", 0), \
+                mock.patch.object(desktop, "ROUTES", {"prepare": 7900}):
+            desktop.warm(Path(temp), [sys.executable, "-c", runner, temp], "clang++", b"")
+        self.assertEqual(re.findall(r"progress ([\d.]+) Preparing the vector programs, (\d of \d)", said.getvalue()), [("0.79", "2 of 6"), ("0.81", "3 of 6"), ("0.85", "5 of 6")])
+        self.assertEqual(re.findall(r"progress ([\d.]+) Playing the start of a race unseen, picture (\d+ of \d+)", said.getvalue()), [("0.85", "50 of 7900"), ("0.85", "200 of 7900"), ("0.96", "7800 of 7900")])
+        self.assertIn("5 vector programs ready; 1 places left out", said.getvalue())
+
+    def test_a_program_that_never_ends_is_stopped(self):
+        with self.assertRaises(subprocess.TimeoutExpired):
+            desktop.watch([sys.executable, "-c", "import time; time.sleep(60)"], None, subprocess.DEVNULL, lambda: None, timeout=1)
+
+    def test_a_second_start_waits_for_a_setup_but_not_for_a_game(self):
+        """The first one is another process that holds the real lock."""
+        holder = (f"import sys, time; sys.path.insert(0, {str(ROOT / 'tools')!r}); import desktop, pathlib\n"
+                  "with desktop.locked(pathlib.Path(sys.argv[1])) as playing:\n if sys.argv[2] == 'game': playing()\n print('up', flush=True); time.sleep(float(sys.argv[3]))")
+        with tempfile.TemporaryDirectory() as temp:
+            data, image = Path(temp), Path(temp) / "disc.iso"
+            image.write_bytes(b"".join(sectors(b"SLES_000.01")))
+            folder = data / "cache/setup"
+            start = [sys.executable, "-B", ROOT / "tools/desktop.py", "--data-dir", data, "--disc", image]
+            for what, seconds in (("game", 60), ("setup", 3)):
+                with subprocess.Popen([sys.executable, "-B", "-c", holder, folder, what, str(seconds)], stdout=subprocess.PIPE, stdin=subprocess.DEVNULL) as first:
+                    self.assertEqual(first.stdout.readline().strip(), b"up")
+                    begun = time.monotonic()
+                    try:
+                        second = subprocess.run([*start, "--direct"], capture_output=True, text=True, timeout=50)
+                        if what == "game":
+                            self.assertEqual(second.returncode, 3)
+                            self.assertIn("The game is already running. Close it before you start it again.", second.stderr)
+                            self.assertLess(time.monotonic() - begun, 20)
+                            self.assertEqual(subprocess.run([*start, "--prepare"], capture_output=True, timeout=50).returncode, 3)
+                            self.assertIsNone(first.poll())
+                        else:  # it waited, went on and found the wrong disc
+                            self.assertIn("Waiting until another setup of this game has finished", second.stdout)
+                            self.assertIn("found SLES-00001", second.stderr)
+                            self.assertEqual(second.returncode, 1)
+                    finally:
+                        first.kill()  # as after a crash: the lock is free again, whatever the note says
+                self.assertIn("found SLES-00001", subprocess.run([*start, "--direct"], capture_output=True, text=True, timeout=50).stderr)
+            self.assertFalse((folder / "holder.txt").exists())
+
+    def test_an_unknown_boot_program_gets_neither_the_sixty_nor_its_places(self):
+        import disc
+        import rate
+        self.assertEqual(rate.sixty("TEST.ELF", "60"), "")
+        self.assertNotIn("TEST.ELF", rate.NUMBERS)
+        with self.assertRaisesRegex(ValueError, "another version"):  # also under the name of the European one: its places belong to one version
+            disc.known(b"\x7fELF" + bytes(100))
+
     def test_no_part_of_the_setup_outlives_it(self):
-        part = "import subprocess,sys,time;subprocess.Popen([sys.executable,'-c','import time;time.sleep(60)']);print('up',flush=True);time.sleep(60)"
+        part = "import subprocess,sys,time;subprocess.Popen([sys.executable,'-c','import time;time.sleep(60)'],start_new_session=True);print('up',flush=True);time.sleep(60)"
         setup = f"import sys;sys.path.insert(0,{str(ROOT / 'tools')!r});import together;together.run([sys.executable,'-c',{part!r}])"
         with subprocess.Popen([sys.executable, "-c", setup], stdout=subprocess.PIPE, stdin=subprocess.DEVNULL) as process:
             self.assertEqual(process.stdout.readline().strip(), b"up")
@@ -350,6 +445,18 @@ class Player(unittest.TestCase):
             self.assertLess(time.monotonic() - start, 20)
         setup = f"import sys;sys.path.insert(0,{str(ROOT / 'tools')!r});import together\nwith together.started([sys.executable,'-c','raise SystemExit(5)']) as p: p.wait()\nsys.exit(p.returncode+2)"
         self.assertEqual(subprocess.run([sys.executable, "-c", setup]).returncode, 7)
+
+    def test_a_part_that_ends_by_the_broken_pipe_leaves_nothing_either(self):
+        part = ("import subprocess,sys,time;subprocess.Popen([sys.executable,'-c','import time;time.sleep(60)'],start_new_session=True,stdout=subprocess.DEVNULL)\n"
+                "while True: print('line',flush=True);time.sleep(0.01)")  # as Ninja with a compiler of its own process group
+        setup = (f"import subprocess,sys;sys.path.insert(0,{str(ROOT / 'tools')!r});import together\n"
+                 f"with together.started([sys.executable,'-c',{part!r}],stdout=subprocess.PIPE) as p:\n for line in p.stdout: print('up',flush=True)")
+        with subprocess.Popen([sys.executable, "-c", setup], stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL) as process:
+            self.assertEqual(process.stdout.readline().strip(), b"up")
+            process.kill()
+            start = time.monotonic()
+            process.stderr.read()  # ends when the last program that holds the pipe is gone
+            self.assertLess(time.monotonic() - start, 20)
 
     def test_the_package_takes_sources_and_misses_no_include(self):
         import package

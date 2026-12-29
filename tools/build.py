@@ -121,7 +121,7 @@ def main():
     report.check_returncode()
     # Rejected seeds are the translator's own guesses. The runner reports a dispatch miss if such an address is ever called.
     stops = sum(len(re.findall(rb"\bstop\(", u.read_bytes())) for u in stage.glob("unit_*.cpp"))
-    print(f"{len(list(stage.glob('unit_*.cpp')))} units, {stops} unsupported-instruction stops")
+    print(f"{len(list(stage.glob('unit_*.cpp')))} units, {stops} unsupported-instruction stops", flush=True)  # tools/desktop.py: the translator is done, the game follows
     generated.mkdir(exist_ok=True)
     names = {f.name for f in stage.iterdir()}
     for old in list(generated.iterdir()):
