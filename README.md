@@ -2,7 +2,7 @@
 
 An independent port of Enthusia Professional Racing (Konami, 2005) for PlayStation 2. It compiles the game on your computer from your
 own disc and runs it in a window. It works with the US disc `SLUS-20967` and the European disc
-`SLES-53125`, both in version 1.01 of the game. The current version of the port is [1.0.0](docs/RELEASE-1.0.0.md).
+`SLES-53125`, both in version 1.01 of the game. The current version of the port is [1.0.1](docs/RELEASE-1.0.1.md).
 
 Finished versions are on the [Releases](https://github.com/PipeKnight/enthusia-professional-racing/releases) page. **The port has not been tested by hand yet**; the table below says what was tested and how.
 
@@ -16,7 +16,7 @@ Everything was tested with programs that press the buttons, on Linux and without
 | --- | --- |
 | Seen working | One lap on each of the six courses that are open at first, a career race won, saved and still there after a restart, the first two stages of Driving Revolution |
 | European disc | Menus in English, one lap of Rev City to the result table, a career saved and loaded after a restart. The other languages and courses were not tried |
-| Setup | For 1.0.0 from the Linux package with each disc, with a start with each setting for RecompLauncher (US disc), and from the AppImage as an update over 0.1.4 with memory card, quick save and changed keys kept. The code of 0.1.3 with the US disc and only the programs that SteamOS has, but not on a real SteamOS |
+| Setup | For 1.0.1 from the Linux package with the European disc, with a start with each setting for RecompLauncher, and from the AppImage as an update over 1.0.0 with the US disc, with memory card, quick save and changed keys kept. For 1.0.0 with each disc. The code of 0.1.3 with the US disc and only the programs that SteamOS has, but not on a real SteamOS |
 | Speed | Measured at the start of a race with six cars, on Linux with a fast graphics card (RTX 4000 SFF Ada): four slow processor cores (E-cores at 3.5 GHz) hold 60 pictures a second up to 4x, two up to 2x. Weak graphics cards were not measured |
 | Not tested by hand | Screen, sound from speakers, real controllers and wheels |
 | Not tested on a real computer with a disc | A race on Windows, and macOS. On a Windows 11 PC the program set the European disc up and showed the language menu; nobody played there. The macOS package is only built, and tested with a made-up program |

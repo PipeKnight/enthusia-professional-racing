@@ -1064,6 +1064,20 @@ Depending on what the number belongs to by then, Windows answers "[WinError 50] 
 Now every such start in the tools names an empty input, and the program hands one on itself. Both parts and their tests come from my port of Kaido Battle 2 (4139e38, 1a6b027). `tests/windows_launcher.py` compiles the real `Launcher.cs` and starts it in four ways;
 it needs Windows and runs with every build of the packages. Not seen: RecompLauncher starting the real game on a computer that had the error.
 
+## 2026-12-29 · Release 1.0.1
+
+Version 1.0.1 was built by the [workflow](../.github/workflows/packages.yml) from commit 60bed95 and published on 29 December 2026. The finished files were checked before that:
+
+- **All six files** fit their checksums and hold the same runtime sources and tools on all three systems. Compared with 1.0.0, the Linux package differs in three setup tools, the new `vectors.py`, the two files that name the version, and three source files of the runtime.
+- **The EXE under Wine** names itself 1.0.1, accepts both real discs and begins both setups. It refuses another game's disc by name, and a file that is no disc.
+- **The AppImage as an update over 1.0.0**, US disc: the setup ran once more. A saved career, a quick save of 1.0.0, a changed `keys.ini` and the remembered disc stayed the same. The quick save and the career loaded. The pictures were looked at.
+- **Setup on Linux** with the European disc, and a start with every setting for RecompLauncher.
+- **GitHub's machines** built and started the packages of all three systems without game data. On Windows the real program was started in four ways, two of them with an unusable input, and handed on a usable one each time.
+
+Not tested with the finished files: a race, a real Windows PC, the start through RecompLauncher on a computer that showed the error, macOS with a disc, SteamOS, AMD and Intel cards, and playing by hand.
+
+**For 1.0.2, not checked yet.** `scale-cache.patch` no longer prepares the shaders of unused resolutions at the start when Direct3D 12 falls back to the older FXC compiler. This change came after 1.0.1 and is not in its files.
+
 ## 2026-12-29 · The European disc at 60 Hz (setting, not released)
 
 The European program moves everything in steps of 1/50 s and counts many times in pictures. The US program holds the same places with the numbers for 60, so both programs were laid over each other. `tools/sixty-europe.txt` names the 493 places that differ
