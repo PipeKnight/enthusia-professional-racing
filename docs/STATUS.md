@@ -1180,3 +1180,19 @@ BRAKE, eight words from `0x377D8C` on the US disc and from `0x381B8C` on the Eur
 shifts up and 10 down, and both cars reached the finish. **KEY CONFIG stays** after SAVE in the OPTION menu and a new start with that memory card; without the save the default is back.
 
 Seen on the US disc. On the European one the controller data are right with a changed table; its menu pages were not looked at. Not tried: a real controller and two players in the game.
+
+## 2026-12-30 · Sticks and triggers in the F1 menu
+
+A player found dead zones at both ends of the triggers' way. `patches/analog-feel.patch` turns the line "Left stick" into a page of its own: dead zone and response of the left stick, and where the triggers begin to
+press and are fully pressed. The numbers stand in `keys.ini`; the old line `left_stick` is still read.
+
+Tried in a window with the software renderer and a virtual controller that held the same position all the time, about half of the stick and 73 % of the trigger:
+
+| | left stick | right trigger |
+| --- | --- | --- |
+| defaults | 190 | 187 |
+| dead zone 30 %, response 30 %, triggers 10 to 90 % | 194 | 202 |
+| the same after a new start | 194 | 202 |
+| "Put back the defaults" | 190 | 187 |
+
+These are the values that the game reads, 0 to 255 with 128 as the middle of the stick. Not tried: a real controller, and the page with the graphics card.

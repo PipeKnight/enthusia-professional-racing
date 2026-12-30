@@ -131,3 +131,4 @@ toggle-delay-slots.patch
 part-time-values.patch
 picture-format.patch
 pedals-follow.patch
+analog-feel.patch

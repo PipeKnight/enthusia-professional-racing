@@ -51,8 +51,8 @@ logs are kept in the data folder: `%LOCALAPPDATA%\EnthusiaRecomp`, `~/.local/sha
 - **F1**, or Select and Start together, opens the menu: quick saves, picture, picture format, resolution, keys, quit.
 - Controllers are known by their model, from 0.1.4 on many more through the community's list. One that is not known joins when you press a button on it. If its buttons are in the wrong places, F1, Change keys
   swaps them. If a pad has an X-input mode, that one is always known.
-- **Steering with a controller:** the game itself ignores the first quarter of the left stick. F1, Left stick (from 0.1.4) offers a small dead zone
-  or direct steering instead. The default is the original.
+- **Steering with a controller:** the game itself ignores the first quarter of the left stick. F1, Sticks and triggers (from 1.0.3) sets the
+  dead zone from 0 to 30 % and how directly the car follows, and where the triggers begin to press and are fully pressed. The default is the original.
 - **Widescreen:** F1, Picture format (from 1.0.3) switches between 4:3 and 16:9 while you play and remembers the choice. `--widescreen`, or Picture format in
   RecompLauncher, starts with 16:9 whatever you chose there. It shows 16:9 with a third more to see at both sides, also for two
   players. The race display and the menus are stretched, because the game has them for 4:3 only. In some corners of Tsukuba the sun shines more brightly

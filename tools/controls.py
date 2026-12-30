@@ -7,7 +7,7 @@ PEDAL_RANGE = "17-76,17-136"
 
 # The game ignores the first 34 of 127 steps of the left stick and squares the rest (code at 0x00146540 to 0x001466F8). That suits
 # a thumb; on a wheel the first quarter would do nothing. The backend undoes it for the wheel layout. Pads stay as on the PS2, unless the
-# player picks a smaller dead zone under F1, Left stick, which the backend offers because it gets these two numbers.
+# player picks a smaller dead zone under F1, Sticks and triggers, which the backend offers because it gets these two numbers.
 STICK_CURVE = "34,2"
 
 
