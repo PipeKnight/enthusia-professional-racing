@@ -30,7 +30,7 @@
     {
       "id": "picture-format", "label": "Picture format", "in": "args",
       "choices": [
-        {"label": "4:3, as on the PS2", "args": []},
+        {"label": "4:3 as on the PS2, or the choice in the F1 menu", "args": []},
         {"label": "16:9, wider view, but the race display and menus are stretched", "args": ["--widescreen"]}
       ]
     },

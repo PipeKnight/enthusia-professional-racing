@@ -11,7 +11,12 @@ VIEWS = {"SLUS_209.67": (0x383708, 0x383728, 0x383748), "SLES_531.25": (0x38DCB8
 ORIGINAL, WIDE = 1.0, 0.75
 
 
-def values(program, squeeze):
+def values(program, squeeze, place=1):
     """Lines for the runner's --patches, written again before every picture: a quick save made in the other format takes on this one."""
     number, = struct.unpack("<I", struct.pack("<f", squeeze))
-    return "".join(f"1 {address:x} 4 {number:x}\n" for address in VIEWS[program])
+    return "".join(f"{place} {address:x} 4 {number:x}\n" for address in VIEWS[program])
+
+
+def both(program):
+    """The lines for 4:3 (place 3) and for 16:9 (place 4). The runner takes those of the format that is shown, so the F1 menu can switch it."""
+    return values(program, ORIGINAL, 3) + values(program, WIDE, 4)

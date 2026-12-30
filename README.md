@@ -48,12 +48,13 @@ logs are kept in the data folder: `%LOCALAPPDATA%\EnthusiaRecomp`, `~/.local/sha
   the clutch, C changes the view, V switches the driving display, Escape pauses. In the menus Enter chooses and Escape goes back. For reverse, also with
   automatic gears, stop, press Q (L2 on a controller) and accelerate; E (R2) goes back to first gear. These keys are new in 1.0.0; a
   `keys.ini` with changed keys stays as it is.
-- **F1**, or Select and Start together, opens the menu: quick saves, picture, resolution, keys, quit.
+- **F1**, or Select and Start together, opens the menu: quick saves, picture, picture format, resolution, keys, quit.
 - Controllers are known by their model, from 0.1.4 on many more through the community's list. One that is not known joins when you press a button on it. If its buttons are in the wrong places, F1, Change keys
   swaps them. If a pad has an X-input mode, that one is always known.
 - **Steering with a controller:** the game itself ignores the first quarter of the left stick. F1, Left stick (from 0.1.4) offers a small dead zone
   or direct steering instead. The default is the original.
-- **Widescreen:** `--widescreen`, or Picture format in RecompLauncher (from 0.1.4), shows 16:9 with a third more to see at both sides, also for two
+- **Widescreen:** F1, Picture format (from 1.0.3) switches between 4:3 and 16:9 while you play and remembers the choice. `--widescreen`, or Picture format in
+  RecompLauncher, starts with 16:9 whatever you chose there. It shows 16:9 with a third more to see at both sides, also for two
   players. The race display and the menus are stretched, because the game has them for 4:3 only. In some corners of Tsukuba the sun shines more brightly
   on the road than in 4:3. The default stays 4:3 as on the PS2.
 - **60 Hz with the European disc:** `--refresh 60`, or Refresh rate in RecompLauncher. The disc's own 50 Hz stays the default. The game then runs like the US edition, at the right speed,

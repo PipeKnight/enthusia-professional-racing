@@ -17,7 +17,7 @@ import backend
 from build import ROOT, run
 from desktop import ENTRIES, EUROPE, ROUTES, TITLE, digest
 
-NEXT = "1.0.2"  # the only place that names the version
+NEXT = "1.0.3"  # the only place that names the version
 # A release build asks for this version by name (RELEASE_VERSION, set by a manual start of the workflow). Every other build says -dev.
 VERSION = NEXT if os.environ.get("RELEASE_VERSION") else NEXT + "-dev"
 if os.environ.get("RELEASE_VERSION") not in (None, "", NEXT):
@@ -224,7 +224,7 @@ def macos(stage, app, output):
     run("codesign", "--verify", "--strict", contents.parent)
     image, bundle, mount = output / f"{NAME}-macOS-arm64.dmg", output / f"{NAME}-macOS-arm64.zip", stage / "mount"
     run("hdiutil", "create", "-quiet", "-ov", "-volname", NAME, "-srcfolder", folder, "-format", "UDZO", image)
-    run("hdiutil", "attach", "-quiet", "-readonly", "-nobrowse", "-mountpoint", mount, image)
+    attach(image, mount)
     try:
         smoke(mount / f"{NAME}.app/Contents/MacOS" / NAME, stage)
     finally:
@@ -238,6 +238,18 @@ def macos(stage, app, output):
     run("codesign", "--verify", "--strict", stage / f"unpacked/{NAME}.app")
     smoke(stage / f"unpacked/{NAME}.app/Contents/MacOS" / NAME, stage)
     return [image, bundle]
+
+
+def attach(image, mount, tries=3, pause=5):
+    """Open the finished disk image. GitHub's Mac now and then refuses it once, right after it was made."""
+    for left in reversed(range(tries)):
+        try:
+            return run("hdiutil", "attach", "-readonly", "-nobrowse", "-mountpoint", mount, image)
+        except subprocess.CalledProcessError as error:
+            if not left:
+                raise
+            print(f"The disk image did not open (hdiutil {error.returncode}), {left} more {'try' if left == 1 else 'tries'}", file=sys.stderr, flush=True)
+            time.sleep(pause)
 
 
 def main():

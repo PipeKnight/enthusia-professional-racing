@@ -178,6 +178,9 @@ class Player(unittest.TestCase):
         self.assertEqual({name.replace("_", "-").replace(".", "") for name in view.VIEWS}, set(disc.EDITIONS))
         self.assertEqual(view.values("SLUS_209.67", view.WIDE), "1 383708 4 3f400000\n1 383728 4 3f400000\n1 383748 4 3f400000\n")
         self.assertEqual(view.values("SLES_531.25", view.ORIGINAL).count(" 4 3f800000\n"), 3)
+        for program, places in view.VIEWS.items():  # the runner takes place 3 at 4:3 and place 4 at 16:9
+            self.assertEqual(view.both(program).split("\n")[:-1],
+                             [f"3 {p:x} 4 3f800000" for p in places] + [f"4 {p:x} 4 3f400000" for p in places])
 
     def test_icons_are_whole_and_alike(self):
         import icons
@@ -235,6 +238,18 @@ class Player(unittest.TestCase):
         self.assertEqual(version("").stdout.strip(), package.NEXT + "-dev")
         self.assertEqual(version(package.NEXT).stdout.strip(), package.NEXT)
         self.assertNotEqual(version("9.9.9").returncode, 0)
+
+    def test_a_disk_image_that_does_not_open_at_once_is_tried_again(self):
+        import package
+
+        def refuse(times):
+            return mock.patch.object(package, "run", side_effect=[subprocess.CalledProcessError(1, "hdiutil")] * times + [None])
+        for times in (0, 2):
+            with refuse(times) as run, contextlib.redirect_stderr(io.StringIO()):
+                package.attach("a.dmg", "mount", pause=0)
+                self.assertEqual(run.call_count, times + 1)
+        with refuse(3), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(subprocess.CalledProcessError):
+            package.attach("a.dmg", "mount", pause=0)
 
     def test_little_memory_means_fewer_compile_jobs(self):
         real = desktop.available_memory, desktop.os.cpu_count
@@ -445,6 +460,15 @@ class Player(unittest.TestCase):
             self.assertLess(time.monotonic() - start, 20)
         setup = f"import sys;sys.path.insert(0,{str(ROOT / 'tools')!r});import together\nwith together.started([sys.executable,'-c','raise SystemExit(5)']) as p: p.wait()\nsys.exit(p.returncode+2)"
         self.assertEqual(subprocess.run([sys.executable, "-c", setup]).returncode, 7)
+
+    @unittest.skipUnless(os.name == "nt", "Linux and macOS end only the parts of the setup")
+    def test_an_editor_opened_after_a_setup_stays_open(self):
+        for free in (False, True):
+            code = (f"import subprocess,sys;sys.path.insert(0,{str(ROOT / 'tools')!r});import together\ntogether.run([sys.executable,'-c','pass'])\n"
+                    + "together.let_go()\n" * free + "print(subprocess.Popen([sys.executable,'-c','import time;time.sleep(4);print(1)']).pid,flush=True)")
+            with self.subTest(free=free):  # the editor writes a line when nobody ends it
+                said = subprocess.run([sys.executable, "-c", code], stdin=subprocess.DEVNULL, capture_output=True, text=True).stdout.split()
+                self.assertEqual(said[1:], ["1"] if free else [])
 
     def test_a_part_that_ends_by_the_broken_pipe_leaves_nothing_either(self):
         part = ("import subprocess,sys,time;subprocess.Popen([sys.executable,'-c','import time;time.sleep(60)'],start_new_session=True,stdout=subprocess.DEVNULL)\n"

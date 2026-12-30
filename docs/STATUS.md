@@ -1123,3 +1123,34 @@ Five numbers that differ between the programs were left as they are, because the
 starts at 60 and at 50 Hz; a second start beside a running game, which ended with code 3 while the first game went on and its memory card stayed the same; a setup killed among 11 processes of the compiler, of which none was left after 4 s.
 
 The change for the FXC compiler needs Windows with Direct3D 12 and without DXC. It is compiled here, but nobody has seen it at work with this game.
+
+## 2026-12-30 · Picture format in the F1 menu, for 1.0.3
+
+Until now only `--widescreen` chose 16:9. `patches/picture-format.patch` adds the line "Picture format" to the quick menu. `tools/view.py` now hands the runner the values of the 3D view for both formats, with place 3 for 4:3 and
+place 4 for 16:9, and the runner writes those of the format that is shown. The choice is kept in `keys.ini` (`picture_format`). `--widescreen` starts with 16:9 whatever stands there. A window that nobody has resized takes the new
+shape at the same height; that part comes from my port of WRC 1.
+
+Checked with a package built from this source and the European disc:
+
+- The package check, a whole setup, and the menu test in `ps2padtest`: each optional line is there or not, and the others keep their order.
+- A race without the option: 100 pictures and the sound the same as before.
+- In a window on a virtual screen, from a saved race, once with Vulkan on a graphics card and once with the software renderer:
+
+| Step | Window | Width of the view in memory |
+| --- | --- | --- |
+| Start | 960x720 | 1.0 |
+| 16:9 in F1 | 1280x720 | 0.75 |
+| 4:3 in F1 | 960x720 | 1.0 |
+| Next start after choosing 16:9 | 1280x720 | 0.75 |
+| `--widescreen` with 4:3 in `keys.ini` | 1280x720 | 0.75 |
+| 4:3 in F1 after resizing the window to 1000x800 | 1000x800 | 1.0 |
+| 16:9 in F1 in full screen | 1920x1080 | 0.75 |
+
+The saved race stands close to a wall, so these pictures show the shape but hardly the wider view; that was looked at for `--widescreen` (2026-12-27), which writes the same values. While the menu is open the game waits, so the scene
+itself changes when it goes on. With the software renderer the shape of the picture changes only then, too. Not tried: Windows, macOS, the US disc and a race for two players with the new line.
+
+**The finished disk image is opened up to three times.** On GitHub's Mac `hdiutil attach` failed once right after the image was made. `tools/package.py` now tries again after five seconds and lets hdiutil say why. The test uses
+made-up failures.
+
+**The editor for `keys.ini` stays open on Windows.** When the setup and the game ran in one start, the editor opened from F1 belonged to the setup's job and closed with the game. `let_go()` in `tools/together.py` comes from my port
+of Battle Gear 3. Its test needs Windows and has not run here yet.

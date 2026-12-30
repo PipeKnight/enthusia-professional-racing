@@ -424,7 +424,7 @@ def play(args, slot, info, image, compiler):
         env.update(PS2_SCALE="2" if args.scale == "auto" else args.scale, PS2_AUTO_SCALE="1" if args.scale == "auto" else "0")
     values = slot / "view.txt"
     sixty = rate.sixty(info["program"], args.refresh)
-    values.write_text(view.values(info["program"], view.WIDE if args.widescreen else view.ORIGINAL) + sixty)
+    values.write_text(view.both(info["program"]) + sixty)
     quick = data / "quick saves 60 Hz" if sixty else data  # a quick save holds the rate it was made at
     quick.mkdir(exist_ok=True)
     command = [*runner_command(slot, {**info, "video": "--ntsc"} if sixty else info, image), "--game-dir", str(data), "--quick-dir", str(quick), "--patches", str(values),
@@ -461,7 +461,8 @@ def main():
     p.add_argument("--size", metavar="WIDTHxHEIGHT")
     p.add_argument("--fullscreen", action="store_true")
     p.add_argument("--widescreen", action="store_true",
-                   help="16:9 with more to see at both sides; the race display and the menus are stretched, since the game has them for 4:3 only")
+                   help="16:9 with more to see at both sides; the race display and the menus are stretched, since the game has them for 4:3 only. "
+                        "Default: the choice in the F1 menu, at first 4:3")
     p.add_argument("--refresh", choices=("disc", "60"), default="disc",
                    help="60: the European disc at 60 pictures a second, with quick saves of its own; the US disc always runs at 60")
     p.add_argument("--vsync", choices=("on", "off"))
@@ -495,6 +496,7 @@ def main():
                 ready = setup(args)
         if not args.prepare:
             playing()
+            together.let_go()
             play(args, *ready)
 
 
