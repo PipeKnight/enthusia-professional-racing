@@ -1123,3 +1123,9 @@ Five numbers that differ between the programs were left as they are, because the
 starts at 60 and at 50 Hz; a second start beside a running game, which ended with code 3 while the first game went on and its memory card stayed the same; a setup killed among 11 processes of the compiler, of which none was left after 4 s.
 
 The change for the FXC compiler needs Windows with Direct3D 12 and without DXC. It is compiled here, but nobody has seen it at work with this game.
+
+## 2026-12-30 · Letters in the folder's name stopped the setup on Windows
+
+Python reads and prints in the old code page of Windows, and the translator writes the names of its files in UTF-8. So some letters in the path of the data folder, such as a
+user's name, can stop the setup. My Rumble Racing port has the same lines: its setup failed on a real Windows in a folder with "Ł И" in its name and finished with this change,
+which I took over unchanged. Every part of the setup now uses UTF-8, and the package test runs in such a folder. For this game it has not run on Windows yet.

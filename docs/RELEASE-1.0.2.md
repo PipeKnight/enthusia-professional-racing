@@ -9,6 +9,7 @@ This version can run the **European disc at 60 Hz**. It is off until you choose 
   - With the same driving a car gets 1 to 2 % further than at 50 Hz, as on the US disc, so lap times of the two rates are not quite comparable.
 - **A second start:** starting the game again while it runs no longer waits without a word. It says that the game is already running.
 - **Setup:** it now shows progress in its long steps too, such as the races that it plays unseen, so it no longer looks as if it hangs.
+- **Folder names on Windows:** letters that the old code page of your Windows lacks, such as Ł or И in a user's name, no longer stop the setup.
 - **A closed setup** no longer leaves a compiler running in the background on Linux and macOS.
 - **Older shader compiler on Windows:** if Direct3D 12 falls back to the older FXC compiler, the start now skips shaders for unused resolutions. The first manual switch to a different scale can take longer. Auto keeps its fast return to 1×. DXC, Vulkan and Metal keep their existing behavior.
 
