@@ -1154,3 +1154,9 @@ made-up failures.
 
 **The editor for `keys.ini` stays open on Windows.** When the setup and the game ran in one start, the editor opened from F1 belonged to the setup's job and closed with the game. `let_go()` in `tools/together.py` comes from my port
 of Battle Gear 3. Its test needs Windows and has not run here yet.
+
+## 2026-12-30 · Letters in the folder's name stopped the setup on Windows
+
+Python reads and prints in the old code page of Windows, and the translator writes the names of its files in UTF-8. So some letters in the path of the data folder, such as a
+user's name, can stop the setup. My Rumble Racing port has the same lines: its setup failed on a real Windows in a folder with "Ł И" in its name and finished with this change,
+which I took over unchanged. Every part of the setup now uses UTF-8, and the package test runs in such a folder. For this game it has not run on Windows yet.
