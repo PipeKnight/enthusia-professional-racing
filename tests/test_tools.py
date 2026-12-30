@@ -286,10 +286,32 @@ class Player(unittest.TestCase):
         """RecompLauncher remembers the position of a choice, not its name. New ones go to the end of the list."""
         settings = {s["id"]: [c["args"] for c in s["choices"]] for s in json.loads((ROOT / "recomplauncher.json").read_text(encoding="utf-8"))["settings"]}
         released = {"display": [[], ["--fullscreen"]], "picture-format": [[], ["--widescreen"]], "render-scale": [[], ["--scale", "1"], ["--scale", "2"]],
-                    "controller-layout": [["--controls", "classic"], ["--controls", "racing-triggers"], ["--controls", "wheel"]],
+                    "controller-layout": [[], ["--controls", "racing-triggers"], ["--controls", "wheel"]],
                     "refresh-rate": [[], ["--refresh", "60"]]}
         for name, choices in released.items():
             self.assertEqual(settings[name][:len(choices)], choices, name)
+
+    def test_choices_of_the_menu_count_at_the_next_start_unless_an_option_is_given(self):
+        import start_settings
+        options = dict.fromkeys(("controls", "refresh", "scale", "api", "presentation")) | {"fullscreen": False}
+        with tempfile.TemporaryDirectory() as temp:
+            def started(text, **given):
+                (Path(temp) / "keys.ini").write_bytes(text)
+                args = argparse.Namespace(data_dir=Path(temp), **(options | given))
+                start_settings.choose(args)
+                return args
+            args = started(b"cross = L\r\n")
+            self.assertEqual((args.controls, args.refresh, args.scale, args.api, args.presentation, args.fullscreen), ("classic", "disc", None, "auto", "standard", False))
+            text = b"start_controls = wheel\r\nStart_Controls = racing-triggers\r\nstart_fullscreen = on\nstart_refresh = 60\nstart_resolution = low-spec\nstart_graphics = software\nstart_presentation = nonsense\n# start_presentation = sdl\n"
+            args = started(text)
+            self.assertEqual((args.controls, args.refresh, args.scale, args.api, args.presentation, args.fullscreen), ("racing-triggers", "60", "low-spec", "software", "standard", True))
+            args = started(text, controls="classic", scale="2")
+            self.assertEqual((args.controls, args.scale), ("classic", "2"))
+            said = start_settings.describe(args, True)
+            self.assertIn("|@used=classic|@next=racing-triggers|@fixed;", said)
+            self.assertIn("start_refresh|", said)
+            self.assertNotIn("start_refresh|", start_settings.describe(args, False))
+            self.assertTrue(said.isascii())
 
     def test_sixty_is_for_the_european_disc_and_only_on_request(self):
         import rate

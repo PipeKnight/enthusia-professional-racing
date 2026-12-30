@@ -1,0 +1,286 @@
+A short pause of the screen no longer slows the game down
+
+By PipeKnight, the rules agreed with my Battle Gear 3 port. A desktop that is busy for some tenths of a second (a new wallpaper, a window that opens) holds
+back the next free picture. The drawing waits, the game two pictures later, and the clock dropped the time: the game ran slower for a moment and its
+sound with it. Now it makes up for the time at one and a half times its speed: after one single wait of 30 ms or more for the screen, if the last one
+is a second ago and the computer needs at most four fifths of its time, at most a quarter of a second, nothing after waits of more than half a second. Loads and
+computers that are too slow keep the old rule. The log says for each pause whether it was made up and why not. With Fifo the surplus pictures are drawn and not shown. PS2_CATCH_UP=0 switches it off. Needs late-screen.patch.
+
+Test: ps2catchuptest (no window, no game); in the game PS2_TEST_LATE_SCREEN=220:480.
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -236,6 +236,8 @@
+     # the speed of the game without a sound device (no game data): cmake --build build --target ps2frameclocktest
+     add_executable(ps2frameclocktest EXCLUDE_FROM_ALL tests/frame_clock.cpp)
+     target_include_directories(ps2frameclocktest PRIVATE host)
++    # making up for a short pause of the screen (no game data): cmake --build build --target ps2catchuptest
++    add_executable(ps2catchuptest EXCLUDE_FROM_ALL tests/catch_up.cpp)
+     # the log line about a late screen (no game data): cmake --build build --target ps2latescreentest
+     add_executable(ps2latescreentest EXCLUDE_FROM_ALL tests/late_screen.cpp)
+     target_include_directories(ps2latescreentest PRIVATE runtime/include)
+diff --git a/host/frame_clock.hpp b/host/frame_clock.hpp
+--- a/host/frame_clock.hpp
++++ b/host/frame_clock.hpp
+@@ -1,4 +1,5 @@
+ #pragma once
++#include <algorithm>
+ #include <cstdint>
+ 
+ // The game's clock when no sound device sets the pace. `last` is when the previous picture was due. True: wait until `last`, which is now the
+@@ -12,3 +13,62 @@
+     last = now;
+     return false;
+ }
++
++// Making up for a short pause of the screen.
++//
++// A desktop that is busy for a moment (a new wallpaper, a window that opens) can hold back the next free picture for some tenths of a second. The
++// drawing waits, the game two pictures later, and with the rule above that time was lost: the game ran slower for a moment and its sound with it.
++// This clock runs the game at one and a half times its speed until the time is made up. It does so with care:
++//   - only after one single wait of 30 ms or more for the screen (`stall`), never for many small ones, which a slow card or a slow screen makes,
++//   - only if the computer has time to spare: over the last pictures it needed at most four fifths of the time that it had. A few late pictures do no harm,
++//   - only if the last such wait is a second ago,
++//   - never more than a quarter of a second, and nothing after a wait of more than half a second (a load, another program in full screen),
++//   - it stops as soon as the computer falls behind by a whole picture.
++class CatchUp {
++public:
++    enum class Answer { none, made_up, too_soon, too_long, too_slow };  // to a wait for the screen, for the log
++    // One picture. `last` as above. True: wait until `last`. `stall`: the longest single wait for the screen since the last picture, in the units of
++    // `period` (0: none of 30 ms or more). `second`: how many of these units a second has.
++    bool next(std::uint64_t &last, std::uint64_t now, std::uint64_t period, std::uint64_t stall, std::uint64_t second) {
++        answer_ = Answer::none;
++        if (!last) owed_ = gained_ = 0, since_ = 0, needs_ = period, free_ = now;  // the menu, a quick load: what is left is dropped
++        const std::uint64_t gain = std::min(owed_, period / 3), step = period - gain;
++        const std::uint64_t due = last + step, late = last && now > due ? now - due : 0;
++        const unsigned since = since_;
++        since_ = stall ? 0 : std::min(since_ + 1, kApart);
++        if (stall && late >= period) {
++            answer_ = stall > second / 2 ? Answer::too_long : since < kApart ? Answer::too_soon : load(period) > 80 ? Answer::too_slow : Answer::made_up;
++            if (answer_ == Answer::made_up) {
++                owed_ = std::min({late, stall, second / 4});
++                last = free_ = now;
++                return false;
++            }
++        }
++        if (!stall) needs_ = (needs_ * 15 + std::min(now - std::min(now, free_), 2 * period)) / 16;
++        const bool behind = !last || late >= period;  // as in next_picture_due, also at the higher speed
++        if (behind) owed_ = 0;
++        if (owed_) {
++            owed_ -= gain;
++            gained_ += gain;
++        }
++        last = behind ? now : due;
++        free_ = std::max(last, now);
++        return !behind;
++    }
++    bool running() const { return owed_ != 0; }
++    Answer answer() const { return answer_; }
++    // How much of its time the computer needs for a picture, in percent.
++    unsigned load(std::uint64_t period) const { return static_cast<unsigned>(needs_ * 100 / period); }
++    // How many pictures too many a screen gets that shows only one with each refresh (Fifo): those are drawn and not shown.
++    unsigned surplus(std::uint64_t period) {
++        const auto n = static_cast<unsigned>(gained_ / period);
++        gained_ -= n * period;
++        return n;
++    }
++
++private:
++    static constexpr unsigned kApart = 60;
++    std::uint64_t owed_ = 0, gained_ = 0, needs_ = 0, free_ = 0;  // `needs_`: the mean time for a picture; `free_`: when the last one was let go
++    unsigned since_ = 0;                                          // pictures since the last wait
++    Answer answer_ = Answer::none;
++};
+diff --git a/host/window.cpp b/host/window.cpp
+--- a/host/window.cpp
++++ b/host/window.cpp
+@@ -2031,6 +2031,29 @@
+     }
+ }
+ 
++// PS2_CATCH_UP=0 leaves out the making up for a short pause of the screen (host/frame_clock.hpp).
++bool next_picture(std::uint64_t now, std::uint64_t period) {
++    static const bool on = ps2::os::env("PS2_CATCH_UP") != "0";
++    if (!on) return next_picture_due(g_last, now, period);
++    static CatchUp clock;
++    static int lines = 0;
++    const std::uint64_t second = SDL_GetPerformanceFrequency();
++    const std::uint32_t pause_us = ps2::late_screen::g_pause.exchange(0, std::memory_order_relaxed);
++    if (!g_last) ps2::late_screen::g_leave_out.store(0, std::memory_order_relaxed);
++    const bool wait = clock.next(g_last, now, period, second / 1000 * pause_us / 1000, second);
++    if (const CatchUp::Answer answer = clock.answer(); answer != CatchUp::Answer::none && lines < 200) {
++        ++lines;
++        const char *text = answer == CatchUp::Answer::made_up    ? "the game makes up for it"
++                           : answer == CatchUp::Answer::too_soon ? "not made up, the last pause was less than a second before"
++                           : answer == CatchUp::Answer::too_long ? "not made up, too long"
++                                                                 : "not made up, no time to spare";
++        std::fprintf(stderr, "[video] the screen paused for %.0f ms at frame %llu, the game needs %u%% of its time: %s\n", pause_us / 1000.0,
++                     static_cast<unsigned long long>(ps2::frames_run()), clock.load(period), text);
++    }
++    if (const unsigned n = clock.surplus(period)) ps2::late_screen::g_leave_out.fetch_add(n, std::memory_order_relaxed);
++    return wait;
++}
++
+ void pace() {
+     // The first blocking readback can land after five frames. Keep the first
+     // samples queued until that present returns, then resume normal pacing.
+@@ -2064,13 +2087,8 @@
+         const double steer = std::clamp((g_pipe->queued_ms() - kSteerMs) / kSteerMs * 0.02, -0.01, 0.01);
+         const auto period = static_cast<std::uint64_t>(frequency / (ps2::g_options.pal ? 50.0 : 60.0) * (1.0 + steer));
+         const std::uint64_t now = SDL_GetPerformanceCounter();
+-        // more than two frames behind (a load, a hold): start counting again from now rather than rushing to catch up
+-        if (g_last && now < g_last + 2 * period) {
+-            g_last += period;
+-            wait_until(g_last);
+-        } else {
+-            g_last = now;
+-        }
++        // more than two frames behind (a load, a hold): start counting again from now rather than rushing to catch up, but for a short pause of the screen
++        if (next_picture(now, period)) wait_until(g_last);
+         // a device that takes far less than the game makes (or none at all) must still hold the game: the old wait, as a ceiling
+         const double hold = audio_seconds();
+         const double before = g_pipe->queued_ms();
+@@ -2096,7 +2114,7 @@
+     const std::uint64_t frequency = SDL_GetPerformanceFrequency();
+     const std::uint64_t period = frequency / (ps2::g_options.pal ? 50 : 60);
+     const std::uint64_t now = SDL_GetPerformanceCounter();
+-    if (next_picture_due(g_last, now, period)) wait_until(g_last);
++    if (next_picture(now, period)) wait_until(g_last);
+ }
+ 
+ double process_cpu_seconds() {
+diff --git a/runtime/include/ps2/late_screen.hpp b/runtime/include/ps2/late_screen.hpp
+--- a/runtime/include/ps2/late_screen.hpp
++++ b/runtime/include/ps2/late_screen.hpp
+@@ -19,13 +19,17 @@
+ };
+ 
+ inline std::array<std::atomic<std::uint32_t>, kSteps> g_count{}, g_longest{};
++inline std::atomic<std::uint32_t> g_pause{0};     // the longest single wait since the clock of the game last asked (host/frame_clock.hpp, CatchUp)
++inline std::atomic<std::uint32_t> g_leave_out{0};  // so many pictures are drawn and not shown: a screen that shows each picture for a refresh cannot catch up
+ 
+ inline void note(Step step, std::uint64_t us) {
+     if (us < kLongUs) return;
+     const auto now = static_cast<std::uint32_t>(us < 0xFFFFFFFFull ? us : 0xFFFFFFFFull);
+     g_count[step].fetch_add(1, std::memory_order_relaxed);
+-    std::uint32_t seen = g_longest[step].load(std::memory_order_relaxed);
+-    while (seen < now && !g_longest[step].compare_exchange_weak(seen, now, std::memory_order_relaxed)) {}
++    for (std::atomic<std::uint32_t> *most : {&g_longest[step], &g_pause}) {
++        std::uint32_t seen = most->load(std::memory_order_relaxed);
++        while (seen < now && !most->compare_exchange_weak(seen, now, std::memory_order_relaxed)) {}
++    }
+ }
+ 
+ struct Timer {
+diff --git a/runtime/src/gs/gpu/gpu.cpp b/runtime/src/gs/gpu/gpu.cpp
+--- a/runtime/src/gs/gpu/gpu.cpp
++++ b/runtime/src/gs/gpu/gpu.cpp
+@@ -7379,6 +7379,16 @@
+     g_last_width = src.width;
+     g_last_height = src.height;
+     if (log.on) log.lap(log.flush);
++    if (std::uint32_t left = ps2::late_screen::g_leave_out.load(std::memory_order_relaxed); left) {
++        const bool each = g_present_mode == WGPUPresentMode_Fifo || g_present_mode == WGPUPresentMode_FifoRelaxed;
++        if (each) ps2::late_screen::g_leave_out.fetch_sub(1, std::memory_order_relaxed);
++        else ps2::late_screen::g_leave_out.store(0, std::memory_order_relaxed);
++        if (each) {
++            submit();
++            g_same.valid = false;
++            return true;
++        }
++    }
+     static FakeStatus fake;
+     WGPUSurfaceTexture st = WGPU_SURFACE_TEXTURE_INIT;
+     const auto acquire_from = PresentLog::Clock::now();
+diff --git a/tests/catch_up.cpp b/tests/catch_up.cpp
+new file mode 100644
+--- /dev/null
++++ b/tests/catch_up.cpp
+@@ -0,0 +1,86 @@
++// The clock that makes up for a short pause of the screen (host/frame_clock.hpp). No window, no game: a made-up computer and screen.
++#include "../host/frame_clock.hpp"
++
++#include <cstdio>
++#include <functional>
++
++namespace {
++constexpr std::uint64_t kSecond = 1'000'000, kPeriod = kSecond / 60;  // microseconds
++int failed = 0;
++void check(bool ok, const char *what, double got = 0) {
++    if (!ok) ++failed, std::printf("FAILED: %s (%.1f)\n", what, got);
++}
++struct Run {
++    double lost_ms = 0, shortest_ms = 1e9;  // against a clock that never stops; the shortest time between two pictures after the first second
++    unsigned surplus = 0;
++};
++// `cost`: how long picture i takes until it is ready, `stall`: a wait for the screen in it.
++Run run(int pictures, const std::function<std::uint64_t(int)> &cost, const std::function<std::uint64_t(int)> &stall) {
++    CatchUp clock;
++    std::uint64_t now = kSecond, last = 0, begin = 0, before = 0;
++    Run r;
++    for (int i = 0; i < pictures; ++i) {
++        const std::uint64_t s = stall(i);
++        now += cost(i) + s;
++        if (clock.next(last, now, kPeriod, s >= 30000 ? s : 0, kSecond) && last > now) now = last;
++        r.surplus += clock.surplus(kPeriod);
++        if (!i) begin = now;
++        if (i > 60) r.shortest_ms = std::min(r.shortest_ms, (now - before) / 1000.0);
++        before = now;
++    }
++    r.lost_ms = (static_cast<double>(now - begin) - static_cast<double>(pictures - 1) * kPeriod) / 1000.0;
++    return r;
++}
++}  // namespace
++
++int main() {
++    const auto fast = [](int) { return std::uint64_t{6000}; };
++    const auto none = [](int) { return std::uint64_t{0}; };
++    const auto at = [](int picture, std::uint64_t us) { return [=](int i) { return i == picture ? us : std::uint64_t{0}; }; };
++    Run r = run(600, fast, none);
++    check(r.lost_ms > -1 && r.lost_ms < 1 && !r.surplus, "a steady game keeps its speed", r.lost_ms);
++    for (std::uint64_t ms : {60, 100, 220, 250}) {
++        r = run(600, fast, at(300, ms * 1000));
++        check(r.lost_ms > -1 && r.lost_ms < 12, "a short pause is made up", r.lost_ms);
++        check(r.shortest_ms > 11.0, "at one and a half times the speed, no faster", r.shortest_ms);
++        check(r.surplus <= ms / 16 + 1 && r.surplus + 2 >= (ms - 17) / 17, "a screen that shows one picture a refresh leaves out as many", r.surplus);
++    }
++    r = run(600, fast, at(300, 400000));
++    check(r.lost_ms > 120 && r.lost_ms < 170, "of a longer pause a quarter of a second", r.lost_ms);
++    r = run(600, fast, at(300, 1000000));
++    check(r.lost_ms > 960 && !r.surplus, "after a very long one the clock starts anew", r.lost_ms);
++    r = run(600, fast, at(30, 220000));
++    check(r.lost_ms > 180 && !r.surplus, "not before a second at full speed", r.lost_ms);
++    r = run(600, [](int i) { return std::uint64_t{i == 300 ? 220000u : 6000u}; }, none);
++    check(r.lost_ms > 180 && !r.surplus, "a load is not made up", r.lost_ms);
++    r = run(600, [](int) { return std::uint64_t{22000}; }, [](int i) { return std::uint64_t{i % 40 == 0 ? 60000u : 0u}; });
++    check(!r.surplus, "a computer that is too slow never rushes", r.surplus);
++    r = run(1200, [](int i) { return std::uint64_t{i % 7 == 3 ? 24000u : 8000u}; }, at(303, 220000));
++    check(r.lost_ms < 20 && r.surplus >= 10, "single late pictures do no harm", r.lost_ms);
++    r = run(1200, [](int i) { return std::uint64_t{i % 45 == 3 ? 60000u : 8000u}; }, at(330, 220000));
++    check(r.surplus >= 10, "nor does a hitch of the computer each second", r.surplus);
++    r = run(600, [](int i) { return std::uint64_t{i % 2 ? 6000u : 24000u}; }, at(300, 220000));
++    check(!r.surplus, "nor one that is only just fast enough", r.surplus);
++    r = run(600, [](int) { return kPeriod + 100; }, none);
++    check(!r.surplus && r.lost_ms > 50, "small waits for a slightly slower screen never add up", r.lost_ms);
++    r = run(1200, fast, [](int i) { return std::uint64_t{i % 30 == 29 ? 200000u : 0u}; });
++    check(!r.surplus, "pauses twice a second are not made up", r.surplus);
++    r = run(1200, [](int i) { return std::uint64_t{i > 300 ? 22000u : 6000u}; }, at(300, 250000));
++    check(r.surplus <= 3, "it stops when the computer falls behind", r.surplus);
++    r = run(1200, [](int i) { return std::uint64_t{i > 300 ? 15000u : 6000u}; }, at(300, 250000));
++    check(r.surplus <= 16 && r.shortest_ms > 11.0, "the attempt ends on a computer that cannot go faster", r.surplus);
++    {  // the quick menu opens while the clock is making up for a pause: nothing of it is left afterwards
++        CatchUp clock;
++        std::uint64_t last = 0, now = kSecond;
++        for (int i = 0; i < 100; ++i) clock.next(last, now, kPeriod, 0, kSecond), now = std::max(last, now) + 6000;
++        now += 220000;
++        clock.next(last, now, kPeriod, 220000, kSecond);
++        check(clock.running(), "it is making up");
++        for (int i = 0; i < 2; ++i) clock.next(last, now += 6000, kPeriod, 0, kSecond);
++        last = 0;
++        clock.next(last, now += 3 * kSecond, kPeriod, 200000, kSecond);
++        check(!clock.running() && !clock.surplus(kPeriod) && last == now, "the menu ends it");
++    }
++    std::printf("catch up test: %d failed\n", failed);
++    return failed != 0;
++}

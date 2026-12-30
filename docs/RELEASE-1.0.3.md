@@ -4,6 +4,10 @@ You can now switch to **16:9 in the F1 menu** while you play.
 
 - **Picture format in the F1 menu:** choose 4:3 or 16:9 there. It changes at once, and the game remembers it for the next start. 16:9 shows a third more at both sides; the race display and the menus are stretched, because the game has them for 4:3 only. The default stays 4:3. If you choose 16:9 in RecompLauncher or start with `--widescreen`, the game always starts with 16:9.
 - **Racing triggers follow KEY CONFIG:** if you gave Square or Cross to another action in the game's own menu, the triggers did that action as well, and could stop working as pedals. Now they press whatever KEY CONFIG names for GAS and BRAKE, over their whole way. For manual gears on B and X: GAS on R2, BRAKE on L2, SHIFT UP on Circle, SHIFT DOWN on Square, then SAVE in the same menu.
+- **Settings for the next start in the F1 menu:** what only RecompLauncher or a start option could change until now: controller layout, 60 Hz with the European disc, automatic resolution or 1x for slow computers, the graphics API and simple presentation. They count when you start the game again. Full screen is remembered now, too.
+- **Calibrate the wheel** has a line in the F1 menu, with its key F6 beside it. The steps stand over the picture, so you see them in full screen as well. Without the wheel's layout the line takes you to the choice.
+- **The log says what the game waited for** when the picture stood still for a moment, and which display shows it. If the game stutters, please attach the log.
+- **A short pause of the screen, up to a quarter of a second, is made up for:** the next pictures come a little faster until the race is on time again, if the computer has time to spare.
 - **Sticks and triggers in the F1 menu:** set the dead zone of the left stick, how directly the car follows it, and where the triggers begin to press and are fully pressed. Changes count at once and are remembered. "Put back the defaults" returns to the original. A choice made under "Left stick" before stays.
 - **Racing triggers in the menus** are L2 and R2, so they turn the pages, for example when you choose a car.
 - **The window** takes the new shape too, unless you have changed its size yourself.
@@ -44,7 +48,7 @@ You need a graphics card with Direct3D 12 or Vulkan, or Metal on a Mac. Windows 
 | Quick menu | F1 | Select and Start together |
 | Full screen | F11 | - |
 
-Reverse works with automatic gears too: stop, press Q once and accelerate. Braking alone never drives backwards in this game. To change the other gears yourself, choose manual gears before a race. For analog triggers, launch with `--controls racing-triggers`: right trigger for the accelerator, left trigger for the brake, and the buttons keep working. `--controls wheel` is for a steering wheel. It undoes the stick curve of the game, so that the car follows small movements of the wheel.
+Reverse works with automatic gears too: stop, press Q once and accelerate. Braking alone never drives backwards in this game. To change the other gears yourself, choose manual gears before a race. For analog triggers, choose the layout "Racing triggers" in the F1 menu under "Settings for the next start", or launch with `--controls racing-triggers`: right trigger for the accelerator, left trigger for the brake, and the buttons keep working. `--controls wheel` is for a steering wheel. It undoes the stick curve of the game, so that the car follows small movements of the wheel.
 
 ### What I tested
 

@@ -24,6 +24,7 @@ from build import EXE, ROOT
 import disc as discs
 import linux_tools
 import rate
+import start_settings
 import together
 import vectors
 import view
@@ -412,6 +413,8 @@ def play(args, slot, info, image, compiler):
     (data / "logs").mkdir(parents=True, exist_ok=True)
     env = environment(slot, compiler, args.api)
     env.update(PS2_KEYS=str(data / "keys.ini"), PS2_PAD_LIST=str(PAD_LIST), **controls.environment(args.controls, info["program"]))
+    if getattr(args, "start", None):
+        env["PS2_START_SETTINGS"] = start_settings.describe(args, info["program"] in rate.SWITCH)
     if args.size:
         env["PS2_WINDOW_SIZE"] = args.size
     if args.presentation == "sdl":
@@ -454,17 +457,17 @@ def main():
     mode.add_argument("--direct", action="store_true", help="start a prepared game; never build")
     p.add_argument("--jobs", type=int, default=compile_jobs(), help="compile jobs at the same time")
     p.add_argument("--cpu", choices=("auto", "avx2", "sse4.1", "sse2"), default="auto")
-    p.add_argument("--api", choices=("auto", "vulkan", "dx12", "software"), default="auto")
-    p.add_argument("--presentation", choices=("standard", "sdl"), default="standard")
-    p.add_argument("--controls", choices=("classic", "racing-triggers", "wheel"), default="classic")
+    p.add_argument("--api", choices=("auto", "vulkan", "dx12", "software"), help="without this and the next two: the choice in the F1 menu, at first auto")
+    p.add_argument("--presentation", choices=("standard", "sdl"))
+    p.add_argument("--controls", choices=("classic", "racing-triggers", "wheel"))
     p.add_argument("--scale", choices=("auto", "1", "2", "3", "4", "low-spec"), help="default: the choice in the F1 menu")
     p.add_argument("--size", metavar="WIDTHxHEIGHT")
     p.add_argument("--fullscreen", action="store_true")
     p.add_argument("--widescreen", action="store_true",
                    help="16:9 with more to see at both sides; the race display and the menus are stretched, since the game has them for 4:3 only. "
                         "Default: the choice in the F1 menu, at first 4:3")
-    p.add_argument("--refresh", choices=("disc", "60"), default="disc",
-                   help="60: the European disc at 60 pictures a second, with quick saves of its own; the US disc always runs at 60")
+    p.add_argument("--refresh", choices=("disc", "60"),
+                   help="60: the European disc at 60 pictures a second, with quick saves of its own; the US disc always runs at 60. Default: the choice in the F1 menu, at first the disc's own")
     p.add_argument("--vsync", choices=("on", "off"))
     p.add_argument("--no-card", action="store_true")
     p.add_argument("--frames", type=int, help="stop after this many frames")
@@ -488,6 +491,7 @@ def main():
         return
     args.data_dir = args.data_dir.resolve()
     args.setup_dir = (args.setup_dir or args.data_dir / "cache/setup").resolve()
+    start_settings.choose(args)
     with locked(args.setup_dir) as playing:
         if args.direct:
             ready = setup(args)

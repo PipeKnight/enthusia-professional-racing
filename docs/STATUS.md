@@ -1196,3 +1196,31 @@ Tried in a window with the software renderer and a virtual controller that held 
 | "Put back the defaults" | 190 | 187 |
 
 These are the values that the game reads, 0 to 255 with 128 as the middle of the stick. Not tried: a real controller, and the page with the graphics card.
+
+## 2026-12-30 · The launcher's settings and the wheel's calibration in the F1 menu
+
+A player who starts the game without RecompLauncher missed its settings, and nothing in the menu said that F6 calibrates the wheel. `patches/start-settings.patch` adds the page "Settings for the next start". The
+start program names the settings and reads the choices back from `keys.ini`, lines `start_...` (`tools/start_settings.py`); a launch option wins, and the page then says "set at launch". In `recomplauncher.json`
+the first choice of the controller layout passes no option any more, so that the menu counts. The places of the choices are the same.
+
+Tried with the packaged program in a window, software renderer: wheel layout and automatic resolution chosen, F11, started again in full screen with the wheel's layout; the calibration's first step stands over the
+picture; `--controls classic` against the choice; 60 Hz with the European disc. Not tried: a real wheel, Windows, macOS.
+
+## 2026-12-30 · When the screen pauses for a moment
+
+A player saw the speed drop for a moment although the computer had little to do. The log could not say what the game had waited for. `patches/late-screen.patch` adds two kinds of lines: which display shows the
+game, and for a wait of 30 ms or more, whether it was for a free picture, for handing over the work, for showing the picture or for the window system. `patches/catch-up.patch` lets the game make up for a single
+pause of at most 250 ms: the next pictures follow a little faster until the time is right again. It does so only when the game needs at most 80 % of its time and the last pause is a second ago; the log says so.
+
+Tried with a graphics card in the game's first, light screen, with pauses made on purpose:
+
+| pause | result |
+| --- | --- |
+| 100 ms and 220 ms, 60 Hz without a wait for the screen | made up, 59 to 60 pictures a second over the whole run |
+| about 210 ms, a screen of 59.94, 60 and 120 Hz | made up in 3 to 6 of the pauses of each run; not when a second pause followed at once |
+| 220 ms, European disc, 50 Hz | made up |
+| 220 ms on one processor core at 3x | made up |
+| F1 opened while the game made up for a pause | the menu came at once and the speed stayed right after it |
+| 1,000 ms, or 200 ms again and again | left alone, as before |
+
+Not known: whether this is what the player saw, and how it feels in a race. The machine was shared with other work, so the numbers show the rule at work and not the speed of the game.

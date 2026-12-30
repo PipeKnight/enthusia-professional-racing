@@ -23,7 +23,7 @@
     {
       "id": "display", "label": "Display mode", "in": "args",
       "choices": [
-        {"label": "Windowed", "args": []},
+        {"label": "Windowed, or the choice in the F1 menu", "args": []},
         {"label": "Fullscreen", "args": ["--fullscreen"]}
       ]
     },
@@ -45,7 +45,7 @@
     {
       "id": "controller-layout", "label": "Controller layout", "in": "args",
       "choices": [
-        {"label": "Classic", "args": ["--controls", "classic"]},
+        {"label": "Classic, or the choice in the F1 menu", "args": []},
         {"label": "Racing triggers", "args": ["--controls", "racing-triggers"]},
         {"label": "Steering wheel", "args": ["--controls", "wheel"]}
       ]
@@ -53,7 +53,7 @@
     {
       "id": "refresh-rate", "label": "Refresh rate", "in": "args",
       "choices": [
-        {"label": "As on the disc: 50 Hz for Europe, 60 Hz for USA", "args": []},
+        {"label": "As on the disc: 50 Hz for Europe, 60 Hz for USA, or the choice in the F1 menu", "args": []},
         {"label": "60 Hz with the European disc too, for less input lag", "args": ["--refresh", "60"]}
       ]
     }

@@ -1,0 +1,470 @@
+Settings for the next start in the quick menu, and a line for the wheel's calibration
+
+By PipeKnight, after a player's wish. Controller layout, graphics API and other choices were launch options, which nobody finds who opens the game with a
+double-click. The program that starts the game names them in PS2_START_SETTINGS (host/start_settings.hpp says how), F1 shows them under "Settings for the next
+start", and the choice goes into keys.ini as a line start_... for that program to read. A launch option still wins. Full screen is remembered the same way.
+"Calibrate the wheel" does what F6 does; without the wheel's layout it leads to the choice. The steps now stand over the picture, too: a window in full
+screen has no title. Without PS2_START_SETTINGS and without the wheel's layout nothing changes.
+
+Test: ps2startsettingstest (no window, no game), ps2sticktest.
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -236,6 +236,8 @@
+     # the speed of the game without a sound device (no game data): cmake --build build --target ps2frameclocktest
+     add_executable(ps2frameclocktest EXCLUDE_FROM_ALL tests/frame_clock.cpp)
+     target_include_directories(ps2frameclocktest PRIVATE host)
++    # the settings for the next start (no game data): cmake --build build --target ps2startsettingstest
++    add_executable(ps2startsettingstest EXCLUDE_FROM_ALL tests/start_settings.cpp)
+     # making up for a short pause of the screen (no game data): cmake --build build --target ps2catchuptest
+     add_executable(ps2catchuptest EXCLUDE_FROM_ALL tests/catch_up.cpp)
+     # the log line about a late screen (no game data): cmake --build build --target ps2latescreentest
+diff --git a/host/keymap.cpp b/host/keymap.cpp
+--- a/host/keymap.cpp
++++ b/host/keymap.cpp
+@@ -182,6 +182,8 @@
+     return out;
+ }
+ 
++std::string with_start(const std::string &file_text, const std::string &key, const std::string &value) { return with_line(file_text, squash(key), key + " = " + value); }
++
+ std::string with_format(const std::string &file_text, bool wide) { return with_line(file_text, "pictureformat", wide ? "picture_format = 16:9" : "picture_format = 4:3"); }
+ 
+ std::string with_headroom(const std::string &text, int db) {
+@@ -383,6 +385,7 @@
+                 continue;
+             }
+         }
++        if (name_with_underscore.rfind("start_", 0) == 0) continue;  // for the program that starts the game (host/start_settings.hpp)
+         if (name == "pictureformat") {
+             if (value == "4:3" || value == "16:9") config.wide = value == "16:9";
+             else bad("picture_format is 4:3 or 16:9, ignored");
+@@ -502,6 +505,8 @@
+         "\n# The picture format, in games whose view can be widened: 4:3 (the default) or 16:9. The quick menu (F1) writes it here.\n"
+         "# Starting the game with --widescreen shows 16:9 whatever stands here.\n"
+         "# picture_format = 4:3\n"
++        "\n# Lines that begin with start_ (start_controls, start_graphics and so on) are choices for the next start. The quick menu (F1, Settings\n"
++        "# for the next start) writes them here. Options that the game is started with, also from a launcher, win over them.\n"
+         "\n# The picture pace, for a game that runs too fast because it moves on once per picture: 30 holds it to one new picture every\n"
+         "# second TV refresh, as a real PS2 shows it (20: every third). 60 or off turns it off, also for a game the program paces by\n"
+         "# itself. Used when the game starts. PS2_PACE, when it is set, wins over this line. When the log's last [pace] line says the game\n"
+diff --git a/host/keymap.hpp b/host/keymap.hpp
+--- a/host/keymap.hpp
++++ b/host/keymap.hpp
+@@ -72,6 +72,7 @@
+ std::string with_sharp_2d(const std::string &file_text, int sharp);
+ const char *sharp_2d_word(int sharp);  // "soft", "sharp", "sharpest"
+ std::string with_analog(const std::string &file_text, const analog_feel::Settings &was, const analog_feel::Settings &now);  // the lines of what changed
++std::string with_start(const std::string &file_text, const std::string &key, const std::string &value);  // a 'start_...' line, read by the program that starts the game
+ std::string with_format(const std::string &file_text, bool wide);  // the 'picture_format' line, used at once
+ 
+ const char *action_name(int action);  // the word used in keys.ini
+diff --git a/host/pad_test.cpp b/host/pad_test.cpp
+--- a/host/pad_test.cpp
++++ b/host/pad_test.cpp
+@@ -751,6 +751,20 @@
+             }
+         for (; menu.side() != quickmenu::Command::none; menu.move(1)) stick += menu.side() < quickmenu::Command::trigger_start, ++sliders;
+         check(menu.choose() == quickmenu::Command::analog_defaults && (menu.move(1), menu.choose() == quickmenu::Command::none) && !menu.on_analog_page(), "the page ends with the defaults and the way back");
++        menu.open();
++        menu.set_start_rows(3, lines & 1, 1);
++        int next = 0, more = 0;
++        for (int i = 0; i < 20 && !menu.on_start_page(); ++i, menu.move(1)) {
++            quickmenu::Menu look = menu;
++            if (const auto what = look.choose(); look.on_start_page()) menu = look, menu.move(-1);
++            else if (what == quickmenu::Command::wheel) ++more;
++        }
++        for (; menu.side() == quickmenu::Command::start_row; menu.move(1)) ++next;
++        check(next == 3 && !more && menu.choose() == quickmenu::Command::none && !menu.on_start_page(), "the page for the next start: %d lines, then the way back", next);
++        menu.move(1);
++        if (lines & 1) check(menu.choose() == quickmenu::Command::wheel, "the wheel's line starts the calibration");
++        else check(menu.choose() == quickmenu::Command::none && menu.on_start_page() && menu.start_row() == 1, "without the wheel's layout its line leads to the choice");
++        menu.set_start_rows(0, false, -1);
+         check(stick == 3 * (lines & 1) && sliders == 2 + stick && format == (lines >> 1) && commands == 5 + format, "menu lines: stick %d, format %d, %d with a choice", stick, format, commands);
+     }
+     std::printf("stick test: %d checks, %d failed\n", g_checks, g_failed);
+diff --git a/host/quickmenu.cpp b/host/quickmenu.cpp
+--- a/host/quickmenu.cpp
++++ b/host/quickmenu.cpp
+@@ -107,12 +107,13 @@
+     "..... ..... .#... #.#.# ...#. ..... ..... .....",  // ~
+ };
+ 
+-constexpr int kEntries = 14;
++constexpr int kEntries = 16;
+ constexpr Command kCommands[kEntries] = {Command::resume,   Command::save,       Command::load, Command::look,        Command::format, Command::scale,
+                                          Command::sharp_2d, Command::reset_picture, Command::fullscreen, Command::headroom, Command::analog,
++                                         Command::start_page, Command::wheel,
+                                          Command::keys, Command::change_keys, Command::quit};
+ // the program's key for the same thing, shown dim at the right end of the entry
+-constexpr const char *kKeys[kEntries] = {"F1", "F5", "F8", "F2", "", "", "", "", "F11", "", "", "", "", ""};
++constexpr const char *kKeys[kEntries] = {"F1", "F5", "F8", "F2", "", "", "", "", "F11", "", "", "", "F6", "", "", ""};
+ constexpr int kAnalogEntries = 7;
+ constexpr Command kAnalog[kAnalogEntries] = {Command::stick_preset, Command::stick_dead, Command::stick_response, Command::trigger_start, Command::trigger_end,
+                                              Command::analog_defaults, Command::analog_back};
+@@ -179,6 +180,7 @@
+     case Command::fullscreen: return std::string("Full screen: ") + (v.fullscreen ? "on" : "off");
+     case Command::headroom: return "Mix headroom:  < " + std::to_string(v.headroom_db) + " dB >";
+     case Command::analog: return "Sticks and triggers";
++    case Command::start_page: return "Settings for the next start";
+     case Command::keys: return "Show keys";
+     case Command::change_keys: return "Change keys";
+     case Command::quit: return quit_armed ? "Really quit?  Enter / Cross again" : "Quit the game";
+@@ -190,15 +192,21 @@
+ 
+ bool Menu::shown(Command c) const {
+     if (c == Command::stick_preset || c == Command::stick_dead || c == Command::stick_response) return stick_line_;
++    if (c == Command::start_page) return start_rows_ > 0;
++    if (c == Command::wheel) return wheel_on_ || wheel_row_ >= 0;
+     return c != Command::format || format_line_;
+ }
+ 
+ int Menu::lines() const {
++    if (page_ == Page::start) return start_rows_ + 1;
+     const auto count = [this](const auto &list) { return static_cast<int>(std::count_if(std::begin(list), std::end(list), [this](Command c) { return shown(c); })); };
+     return page_ == Page::analog ? count(kAnalog) : count(kCommands);
+ }
+ 
+-Command Menu::command(int line) const { return page_ == Page::analog ? kAnalog[entry(line)] : kCommands[entry(line)]; }
++Command Menu::command(int line) const {
++    if (page_ == Page::start) return line < start_rows_ ? Command::start_row : Command::start_back;
++    return page_ == Page::analog ? kAnalog[entry(line)] : kCommands[entry(line)];
++}
+ 
+ int Menu::entry(int line) const {
+     const Command *list = page_ == Page::analog ? kAnalog : kCommands;
+@@ -221,7 +229,7 @@
+ }
+ 
+ bool Menu::back() {
+-    if (page_ == Page::analog) {
++    if (page_ == Page::analog || page_ == Page::start) {
+         page_ = Page::main;
+         selected_ = main_selected_;
+         return true;
+@@ -303,7 +311,13 @@
+         selected_ = 0;
+         return Command::none;
+     }
+-    if (c == Command::analog_back) {
++    if (c == Command::start_page || (c == Command::wheel && !wheel_on_)) {  // without the wheel's layout: where it is chosen
++        main_selected_ = selected_;
++        page_ = Page::start;
++        selected_ = c == Command::wheel ? wheel_row_ : 0;
++        return Command::none;
++    }
++    if (c == Command::analog_back || c == Command::start_back) {
+         back();
+         return Command::none;
+     }
+@@ -329,6 +343,7 @@
+ Command Menu::side() const {
+     if (page_ == Page::keys) return Command::none;
+     const Command c = command(selected_);
++    if (page_ == Page::start) return c == Command::start_row ? c : Command::none;
+     if (page_ == Page::analog) return c == Command::analog_defaults || c == Command::analog_back ? Command::none : c;
+     return c == Command::look || c == Command::format || c == Command::scale || c == Command::sharp_2d || c == Command::fullscreen || c == Command::headroom ? c : Command::none;
+ }
+@@ -423,12 +438,12 @@
+         draw_keys(window_width, window_height, values, out);
+         return;
+     }
+-    const bool analog = page_ == Page::analog;
+-    const std::string kTitleText = analog ? "Sticks and triggers - the game waits" : "Quick menu - the game waits",
+-                      kHint = analog ? "Left / right: change     Esc / Circle: back" : "Enter / Cross: OK     F1 / Esc / Circle: back";
++    const bool analog = page_ == Page::analog, start = page_ == Page::start;
++    const std::string kTitleText = start ? "Settings for the next start - the game waits" : analog ? "Sticks and triggers - the game waits" : "Quick menu - the game waits",
++                      kHint = analog || start ? "Left / right: change     Esc / Circle: back" : "Enter / Cross: OK     F1 / Esc / Circle: back";
+     const int n = lines(), bar_w = 60;
+-    int bars[kEntries];
+-    std::string text[kEntries];
++    std::vector<int> bars(n);
++    std::vector<std::string> text(n);
+     std::size_t chars = std::max(kTitleText.size(), kHint.size());
+     for (int i = 0; i < n; ++i) {
+         bars[i] = -1;
+@@ -439,7 +454,12 @@
+             chars = 50;  // the width stays while the numbers change; room for the bar
+             continue;
+         }
+-        text[i] = entry_text(entry(i), values, quit_armed_, defaults_armed_);
++        if (start) {
++            text[i] = i < start_rows_ && i < static_cast<int>(values.start_rows.size()) ? values.start_rows[i] : "Back";
++            chars = std::max<std::size_t>({chars, text[i].size(), 58});  // the width stays while the texts change
++            continue;
++        }
++        text[i] = command(i) == Command::wheel ? (wheel_on_ ? "Calibrate the wheel" : "Steering wheel: choose its layout first") : entry_text(entry(i), values, quit_armed_, defaults_armed_);
+         chars = std::max(chars, text[i].size() + 5);  // room for the dim key at the right end
+     }
+     // everything in font pixels first; one font pixel is `s` window pixels, as big as fits in about 80 % of the window
+@@ -476,7 +496,7 @@
+             c.fill(x, top, bar_w * s, 4 * s, lit ? kBarDim : kFrame);
+             c.fill(x, top, bar_w * s * std::clamp(bars[i], 0, 100) / 100, 4 * s, lit ? kBarText : kTitle);
+         }
+-        const std::string key = analog ? "" : kKeys[entry(i)];
++        const std::string key = analog || start ? "" : kKeys[entry(i)];
+         c.text(out.width - (pad + bar_pad) * s - static_cast<int>(key.size()) * 6 * s + s, y + 3 * s, s, key, lit ? kBarDim : kDim);
+         y += bar_h * s;
+     }
+diff --git a/host/quickmenu.hpp b/host/quickmenu.hpp
+--- a/host/quickmenu.hpp
++++ b/host/quickmenu.hpp
+@@ -15,10 +15,11 @@
+ namespace quickmenu {
+ 
+ enum class Command {
+-    none, resume, save, load, look, format, scale, sharp_2d, reset_picture, fullscreen, headroom, analog, keys, quit,
++    none, resume, save, load, look, format, scale, sharp_2d, reset_picture, fullscreen, headroom, analog, start_page, wheel, keys, quit,
+     change_keys,   // the main menu's entry that opens the keys page (the menu switches page by itself)
+     key_edit,      // keys page: the highlighted line waits for a key (capturing() is true from now on)
+     stick_preset, stick_dead, stick_response, trigger_start, trigger_end, analog_defaults, analog_back,  // the page "Sticks and triggers"
++    start_row, start_back,  // the page "Settings for the next start"
+     pad_swap, pad_defaults,
+     ports_swap,    // gamepad page, last line: the players change controllers
+     key_defaults   // keys page: put back the default keys (asked once, like Quit)
+@@ -36,6 +37,7 @@
+     analog_feel::Settings analog;  // the lines of the stick are shown only after set_stick_line(true)
+     bool wide = false;      // 16:9; the line is shown only after set_format_line(true)
+     bool fullscreen = false;
++    std::vector<std::string> start_rows;  // "Settings for the next start", as many as set_start_rows() was told
+     // the keys page: one row per button (label and its keys, in the order of keys.ini) and a message line (what the last change did)
+     struct KeyRow {
+         std::string label, keys;
+@@ -69,6 +71,10 @@
+     void set_stick_line(bool shown) { stick_line_ = shown; }  // the stick's lines: only for a game whose own dead zone is known
+     bool on_analog_page() const { return page_ == Page::analog; }
+     void set_format_line(bool shown) { format_line_ = shown; }  // "Picture format": only for a game that has values for both
++    // "Settings for the next start" (host/start_settings.hpp) and the wheel: `wheel_row` is the line that chooses its layout, -1 for a game without one
++    void set_start_rows(int count, bool wheel_on, int wheel_row) { start_rows_ = count, wheel_on_ = wheel_on, wheel_row_ = wheel_row; }
++    int start_row() const { return selected_; }
++    bool on_start_page() const { return page_ == Page::start; }
+     void set_key_rows(int count) { key_rows_ = count + 1; }  // how many lines the page has (the window knows)
+     bool capturing() const { return capturing_; }        // a line waits for the next key or mouse button
+     int key_row() const { return selected_ - 1; }            // the highlighted line (a button of the controller, in the order of keys.ini)
+@@ -82,12 +88,14 @@
+     bool open_ = false;
+     int selected_ = 0;
+     bool quit_armed_ = false;  // Quit was chosen once; the next Enter ends the game, anything else takes it back
+-    enum class Page { main, keys, analog } page_ = Page::main;
++    enum class Page { main, keys, analog, start } page_ = Page::main;
+     int main_selected_ = 0;    // the main page's highlight while the keys page is shown
+     int key_rows_ = 0, top_ = 0;  // keys page: number of lines, first line shown
+     int keys_shown_ = 0;       // lines the last drawing showed
+     bool pad_page_ = false;
+     bool stick_line_ = false, format_line_ = false;
++    int start_rows_ = 0, wheel_row_ = -1;
++    bool wheel_on_ = false;
+     bool shown(Command c) const;
+     int first_ = -1;
+     bool capturing_ = false;
+diff --git a/host/start_settings.hpp b/host/start_settings.hpp
+new file mode 100644
+--- /dev/null
++++ b/host/start_settings.hpp
+@@ -0,0 +1,86 @@
++#pragma once
++// Settings that only the program which starts the game can use: controller layout, graphics API and so on. Until now they were launch options, which a
++// player who opens the game with a double-click never sees. That program says in PS2_START_SETTINGS which ones there are; the quick menu shows them
++// under "Settings for the next start" and writes the choice into keys.ini, where the program reads it the next time.
++//
++// PS2_START_SETTINGS: settings separated by ';', in each the parts separated by '|': the line of keys.ini (start_...), the label, the choices as
++// value=text, then @used=<value of this run>, @next=<value for the next start> and @fixed when a launch option set it, which wins over keys.ini.
++#include <cstdlib>
++#include <string>
++#include <vector>
++
++namespace start_settings {
++
++struct Setting {
++    std::string key, label;
++    std::vector<std::string> values, texts;
++    int used = 0, next = 0;
++    bool fixed = false;
++};
++
++inline std::vector<std::string> split(const std::string &text, char at) {
++    std::vector<std::string> out(1);
++    for (const char c : text) {
++        if (c == at) out.emplace_back();
++        else out.back() += c;
++    }
++    return out;
++}
++
++inline std::vector<Setting> parse(const std::string &spec) {
++    std::vector<Setting> out;
++    for (const std::string &one : split(spec, ';')) {
++        const std::vector<std::string> parts = split(one, '|');
++        if (parts.size() < 4 || parts[0].rfind("start_", 0) != 0) continue;
++        Setting s;
++        s.key = parts[0], s.label = parts[1];
++        std::string used, next;
++        for (std::size_t i = 2; i < parts.size(); ++i) {
++            const std::size_t eq = parts[i].find('=');
++            const std::string name = parts[i].substr(0, eq), text = eq == std::string::npos ? "" : parts[i].substr(eq + 1);
++            if (name == "@used") used = text;
++            else if (name == "@next") next = text;
++            else if (name == "@fixed") s.fixed = true;
++            else s.values.push_back(name), s.texts.push_back(text);
++        }
++        if (s.values.size() < 2) continue;
++        for (int i = 0; i < static_cast<int>(s.values.size()); ++i) {
++            if (s.values[i] == used) s.used = i;
++            if (s.values[i] == next) s.next = i;
++        }
++        out.push_back(s);
++    }
++    return out;
++}
++
++inline std::vector<Setting> &all() {
++    static std::vector<Setting> list = [] { const char *spec = std::getenv("PS2_START_SETTINGS"); return parse(spec ? spec : ""); }();
++    return list;
++}
++
++inline Setting *find(const std::string &key) {
++    for (Setting &s : all())
++        if (s.key == key) return &s;
++    return nullptr;
++}
++
++// Full screen has its own line in the menu, which acts at once; only the choice is kept here.
++inline bool has_row(const Setting &s) { return s.key != "start_fullscreen"; }
++
++inline std::vector<Setting *> rows() {
++    std::vector<Setting *> out;
++    for (Setting &s : all())
++        if (has_row(s)) out.push_back(&s);
++    return out;
++}
++
++inline std::string text(const Setting &s) {
++    return s.label + ":  < " + s.texts[s.next] + " >" + (s.fixed ? "  set at launch" : s.next != s.used ? "  at the next start" : "");
++}
++
++inline void step(Setting &s, int by) {
++    const int n = static_cast<int>(s.values.size());
++    s.next = ((s.next + by) % n + n) % n;
++}
++
++}  // namespace start_settings
+diff --git a/host/window.cpp b/host/window.cpp
+--- a/host/window.cpp
++++ b/host/window.cpp
+@@ -67,6 +67,7 @@
+ #include "wheel.hpp"
+ #include "wheel_force.hpp"
+ #include "ps2/video.hpp"
++#include "start_settings.hpp"
+ #include "start_hint.hpp"
+ #include "stretch.hpp"
+ #ifdef PS2_GPU
+@@ -1236,8 +1237,19 @@
+ 
+ // --- the quick menu ---
+ 
++// The choice for the next start goes into keys.ini; the program that starts the game reads it there.
++void keep_start_setting(const start_settings::Setting &s) {
++    rewrite_keys_file([&s](const std::string &text) { return keymap::with_start(text, s.key, s.values[s.next]); }, "settings for the next start");
++    std::fprintf(stderr, "[menu] %s = %s for the next start (this run: %s%s)\n", s.key.c_str(), s.values[s.next].c_str(), s.values[s.used].c_str(), s.fixed ? ", set at launch" : "");
++}
++
+ void toggle_fullscreen() {
+-    fullscreen::set(g_window, !fullscreen::is_on(g_window));
++    const bool on = !fullscreen::is_on(g_window);
++    fullscreen::set(g_window, on);
++    if (start_settings::Setting *s = start_settings::find("start_fullscreen"); s && s->next != static_cast<int>(on)) {
++        s->next = on;
++        keep_start_setting(*s);
++    }
+ }
+ 
+ void window_pixels(int &w, int &h) {
+@@ -1272,6 +1284,7 @@
+         v.analog = analog_feel::now;
+         v.wide = ps2::g_options.widescreen;
+         v.fullscreen = fullscreen::is_on(g_window);
++        for (const start_settings::Setting *s : start_settings::rows()) v.start_rows.push_back(start_settings::text(*s));
+         if (g_menu.on_keys_page()) {
+             for (int a = 0; a < keymap::kChangeableCount; ++a) v.key_rows.push_back({keymap::action_label(a), keymap::keys_text(g_keys, a)});
+             if (g_menu.on_pad_page()) {
+@@ -1348,6 +1361,14 @@
+     g_key_note.clear();
+     g_menu.set_stick_line(analog_feel::game().known);
+     g_menu.set_format_line(has_formats());
++    {
++        const auto rows = start_settings::rows();
++        int wheel_row = -1;
++        for (int i = 0; i < static_cast<int>(rows.size()); ++i)
++            for (const std::string &value : rows[i]->values)
++                if (rows[i]->key == "start_controls" && value == "wheel") wheel_row = i;
++        g_menu.set_start_rows(static_cast<int>(rows.size()), wheel::enabled(), wheel_row);
++    }
+     g_menu.open();
+     g_menu.set_key_rows(keymap::kChangeableCount);
+     g_menu_hold.store(true, std::memory_order_release);
+@@ -1528,6 +1549,17 @@
+         break;
+     }
+     case Command::fullscreen: toggle_fullscreen(); break;
++    case Command::start_row: {
++        start_settings::Setting &s = *start_settings::rows()[g_menu.start_row()];
++        start_settings::step(s, step);
++        keep_start_setting(s);
++        break;
++    }
++    case Command::wheel:
++        close_menu("Calibrate the wheel");
++        if (wheel::step < 0) wheel::capture();  // as F6
++        refresh_title();
++        return;
+     case Command::headroom:
+         g_keys.headroom_db = (g_keys.headroom_db + step * 3 + 15) % 15;
+         ps2::mix::headroom_db.store(g_keys.headroom_db, std::memory_order_relaxed);
+@@ -1779,6 +1811,15 @@
+         }
+     }
+ #endif
++    // The steps of the wheel's calibration stand in the title; a window in full screen has none, so they stand over the picture as well.
++    if (wheel::enabled() && wheel::step >= 0 && g_window && !g_menu.is_open()) {
++        const std::string text = wheel::title();
++        g_note_until = SDL_GetTicks() + 1000;
++        if (g_note_text != text) {
++            g_note_text = text;
++            menu_paint(false);
++        }
++    }
+     static start_hint::Hint hint;
+     static const bool hint_wanted = ps2::os::env("PS2_START_HINT") != "0";
+     if (g_window && hint.due(hint_wanted, g_menu.is_open(), !g_note_text.empty())) {
+diff --git a/tests/start_settings.cpp b/tests/start_settings.cpp
+new file mode 100644
+--- /dev/null
++++ b/tests/start_settings.cpp
+@@ -0,0 +1,25 @@
++// The settings for the next start (host/start_settings.hpp). No window, no game.
++#include "../host/start_settings.hpp"
++
++#include <cstdio>
++
++int main() {
++    using namespace start_settings;
++    int failed = 0;
++    const auto check = [&failed](bool ok, const char *what) { if (!ok) ++failed, std::printf("FAILED: %s\n", what); };
++    auto list = parse("start_controls|Controller layout|classic=Classic|wheel=Steering wheel|@used=classic|@next=wheel;"
++                      "start_fullscreen|Full screen|off=off|on=on|@used=off|@next=off;start_graphics|Graphics|auto=automatic|vulkan=Vulkan|@used=vulkan|@next=auto|@fixed;"
++                      "volume|No setting of ours|a=a|b=b;start_one|One choice|a=a|@used=a;broken");
++    check(list.size() == 3, "three of six are settings");
++    check(list[0].used == 0 && list[0].next == 1 && !list[0].fixed && list[2].fixed, "this run, the next one, set at launch");
++    check(text(list[0]) == "Controller layout:  < Steering wheel >  at the next start", "a choice for the next start");
++    check(text(list[2]) == "Graphics:  < automatic >  set at launch", "a launch option wins");
++    step(list[0], 1);
++    check(list[0].next == 0 && text(list[0]) == "Controller layout:  < Classic >", "round at the end, back to this run");
++    step(list[0], -1);
++    check(list[0].next == 1, "round at the beginning");
++    check(has_row(list[0]) && !has_row(list[1]), "full screen has its own line");
++    check(parse("").empty() && parse("start_x|X|=|@next=q;;;|||").size() == 0, "nothing given, nonsense");
++    std::printf("start settings test: %d failed\n", failed);
++    return failed != 0;
++}

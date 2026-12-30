@@ -1,0 +1,307 @@
+The log says when the screen kept the game waiting
+
+By PipeKnight. A desktop or a driver that is busy for a moment holds back the next free picture. The drawing waits, two pictures later the game waits as
+well, and the log only showed a slow second with little load; waits were named from half a second on. Now every second with a wait of 30 ms or more
+leaves a line such as "[video] late screen at frame 4597: 1 wait for a free picture, the longest 214 ms", at most 600 lines. Nothing else changes.
+Another line names the display, its size and its rate, at the start and when it changes.
+Asking the window system for events, or naming the window, counts as well: a busy desktop can hold back those, too.
+PS2_TEST_LATE_SCREEN=<ms>:<every so many pictures> delays the screen on purpose, for tests. PS2_TEST_SCREEN=<Hz>:<pictures it holds>:<ms>:<every so many refreshes>
+imitates a screen with a rate of its own that stands still now and then.
+
+Test: ps2latescreentest (no window, no game).
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -236,6 +236,10 @@
+     # the speed of the game without a sound device (no game data): cmake --build build --target ps2frameclocktest
+     add_executable(ps2frameclocktest EXCLUDE_FROM_ALL tests/frame_clock.cpp)
+     target_include_directories(ps2frameclocktest PRIVATE host)
++    # the log line about a late screen (no game data): cmake --build build --target ps2latescreentest
++    add_executable(ps2latescreentest EXCLUDE_FROM_ALL tests/late_screen.cpp)
++    target_include_directories(ps2latescreentest PRIVATE runtime/include)
++    target_link_libraries(ps2latescreentest PRIVATE Threads::Threads)
+     add_executable(ps2displaylinestest EXCLUDE_FROM_ALL tests/display_lines.cpp)
+     target_include_directories(ps2displaylinestest PRIVATE runtime/src)
+     target_link_libraries(ps2displaylinestest PRIVATE ps2runtime)
+diff --git a/host/window.cpp b/host/window.cpp
+--- a/host/window.cpp
++++ b/host/window.cpp
+@@ -61,6 +61,7 @@
+ #include "ps2/mix_headroom.hpp"
+ #include "ps2/crash.hpp"
+ #include "ps2/first_present.hpp"
++#include "ps2/late_screen.hpp"
+ #include "ps2/hitch.hpp"
+ #include "ps2/os.hpp"
+ #include "wheel.hpp"
+@@ -206,6 +207,21 @@
+ bool g_overlay_on = false;  // g_menu_picture is laid over the game's picture (the menu, or the note)
+ std::uint64_t g_script_extra = 0;  // the pad script's clock goes on while the menu is open (the game's frames stand still)
+ 
++// The display that shows the window, at the start and when it changes. A stream or a remote desktop often brings a display of its own.
++void log_display() {
++    static std::string was;
++    static int lines = 0;
++    const int index = g_window ? SDL_GetWindowDisplayIndex(g_window) : -1;
++    SDL_DisplayMode mode{};
++    if (index < 0 || SDL_GetCurrentDisplayMode(index, &mode) != 0) return;
++    const char *name = SDL_GetDisplayName(index);
++    const std::string now = "display " + std::to_string(index + 1) + " of " + std::to_string(SDL_GetNumVideoDisplays()) + ": " + (name ? name : "no name") + ", " + std::to_string(mode.w) +
++                            "x" + std::to_string(mode.h) + " at " + (mode.refresh_rate ? std::to_string(mode.refresh_rate) : "unknown") + " Hz, " + (fullscreen::is_on(g_window) ? "full screen" : "in a window");
++    if (now == was || lines >= 40) return;
++    was = now, ++lines;
++    std::fprintf(stderr, "[video] %s\n", now.c_str());
++}
++
+ void refresh_title() {
+     std::string title = g_speed_title;
+     if (!g_notice_text.empty()) title = g_notice_text + "   |   " + title;
+@@ -214,6 +230,7 @@
+         auto hint = wheel::title();
+         title = hint.empty() ? title + " | Wheel F6" + wheel_force::status() : hint;
+     }
++    const ps2::late_screen::Timer named(ps2::late_screen::window_system);
+     SDL_SetWindowTitle(g_window, title.c_str());
+ }
+ 
+@@ -1775,6 +1792,7 @@
+ // PS2_HITCH_LOG=<ms>: SDL_PollEvent also pumps the system's messages and looks for controllers; say when it, or the handling of
+ // one event, took long (docs/hitches.md).
+ bool timed_poll_event(SDL_Event &e) {
++    const ps2::late_screen::Timer events(ps2::late_screen::window_system);
+     window_stage("asking the system for window events (SDL_PollEvent)");
+     if (!ps2::hitch::on()) return SDL_PollEvent(&e) != 0;
+     const auto t0 = ps2::hitch::Clock::now();
+@@ -1894,7 +1912,10 @@
+     SDL_RenderCopy(g_renderer, g_texture, nullptr, nullptr);
+     draw_menu_sdl();
+     const auto flip = log ? ps2::hitch::now_ns() : 0;
+-    SDL_RenderPresent(g_renderer);
++    {
++        const ps2::late_screen::Timer shown(ps2::late_screen::show);
++        SDL_RenderPresent(g_renderer);
++    }
+     ps2::startup::presented("SDL");
+     if (log) {
+         const auto end = ps2::hitch::now_ns();
+@@ -2176,6 +2197,13 @@
+     static std::uint64_t wait_us_start = 0;
+     const std::uint32_t waits = ps2::gs::gpu::g_card_waits.load();
+     const std::uint64_t wait_us = ps2::gs::gpu::g_card_wait_us.load();
++    log_display();
++    static int late_lines = 0;
++    // Counted in every second, so that a wait in the menu does not turn up later.
++    if (const auto late = ps2::late_screen::take(); late.total() && !mixed && late_lines < 600) {
++        ++late_lines;
++        std::fprintf(stderr, "[video] late screen at frame %llu: %s\n", static_cast<unsigned long long>(ps2::frames_run()), ps2::late_screen::text(late).c_str());
++    }
+     static int slow_lines = 0;
+     if (!mixed && frames < 0.95 * target_hz * seconds && slow_lines < 600) {
+         ++slow_lines;
+diff --git a/runtime/include/ps2/late_screen.hpp b/runtime/include/ps2/late_screen.hpp
+new file mode 100644
+--- /dev/null
++++ b/runtime/include/ps2/late_screen.hpp
+@@ -0,0 +1,59 @@
++#pragma once
++// How long the program waited for the screen, for a line in the log of each second in which a wait was long (docs: "[video] late screen").
++// A desktop or a driver that is busy for a moment holds back the next free picture; without this line a player's log only shows a slow second.
++#include <array>
++#include <atomic>
++#include <chrono>
++#include <cstdint>
++#include <cstdio>
++#include <string>
++
++namespace ps2::late_screen {
++
++enum Step { free_picture, submit, show, window_system, kSteps };
++constexpr std::uint32_t kLongUs = 30000;  // shorter waits are ordinary: a picture lasts 16.7 ms
++
++struct Waits {
++    std::array<std::uint32_t, kSteps> count{}, longest_us{};
++    std::uint32_t total() const { return count[0] + count[1] + count[2] + count[3]; }
++};
++
++inline std::array<std::atomic<std::uint32_t>, kSteps> g_count{}, g_longest{};
++
++inline void note(Step step, std::uint64_t us) {
++    if (us < kLongUs) return;
++    const auto now = static_cast<std::uint32_t>(us < 0xFFFFFFFFull ? us : 0xFFFFFFFFull);
++    g_count[step].fetch_add(1, std::memory_order_relaxed);
++    std::uint32_t seen = g_longest[step].load(std::memory_order_relaxed);
++    while (seen < now && !g_longest[step].compare_exchange_weak(seen, now, std::memory_order_relaxed)) {}
++}
++
++struct Timer {
++    Step step;
++    std::chrono::steady_clock::time_point from = std::chrono::steady_clock::now();
++    explicit Timer(Step s) : step(s) {}
++    ~Timer() { note(step, static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - from).count())); }
++};
++
++inline Waits take() {  // what came together since the last call
++    Waits w;
++    for (int i = 0; i < kSteps; ++i) {
++        w.count[i] = g_count[i].exchange(0, std::memory_order_relaxed);
++        w.longest_us[i] = g_longest[i].exchange(0, std::memory_order_relaxed);
++    }
++    return w;
++}
++
++inline std::string text(const Waits &w) {
++    static const char *const kNames[] = {"for a free picture", "to hand over the work", "to show the picture", "for the window system"};
++    std::string out;
++    char part[96];
++    for (int i = 0; i < kSteps; ++i) {
++        if (!w.count[i]) continue;
++        std::snprintf(part, sizeof part, "%s%u %s %s, the longest %.0f ms", out.empty() ? "" : "; ", w.count[i], w.count[i] == 1 ? "wait" : "waits", kNames[i], w.longest_us[i] / 1000.0);
++        out += part;
++    }
++    return out;
++}
++
++}  // namespace ps2::late_screen
+diff --git a/runtime/src/gs/gpu/gpu.cpp b/runtime/src/gs/gpu/gpu.cpp
+--- a/runtime/src/gs/gpu/gpu.cpp
++++ b/runtime/src/gs/gpu/gpu.cpp
+@@ -6,12 +6,14 @@
+ #include "decode_index.hpp"
+ #include "tiles.hpp"
+ #include "ps2/first_present.hpp"
++#include "ps2/late_screen.hpp"
+ #include "ps2/hitch.hpp"
+ #include "slow_uploads.hpp"
+ #include "ps2/os.hpp"
+ #include "ps2/system.hpp"
+ #include "ps2/video.hpp"
+ 
++#include <optional>
+ #include <webgpu/webgpu.h>
+ #ifndef __EMSCRIPTEN__
+ #include <webgpu/wgpu.h>
+@@ -3729,6 +3731,7 @@
+         host_uploads::g_watch.add(static_cast<double>((j.arena.size() + j.shape_words) * 4 + j.records.size() * kParamStride), start);
+     }
+     WGPUCommandBuffer cmd = wgpuCommandEncoderFinish(j.enc, nullptr);
++    std::optional<ps2::late_screen::Timer> submitted(ps2::late_screen::submit);
+     if (copies) {
+         const WGPUCommandBuffer both[] = {copies, cmd};
+         wgpuQueueSubmit(g_queue, 2, both);
+@@ -3737,6 +3740,7 @@
+     } else {
+         wgpuQueueSubmit(g_queue, 1, &cmd);
+     }
++    submitted.reset();
+     wgpuCommandBufferRelease(cmd);
+     wgpuCommandEncoderRelease(j.enc);
+     if (j.measure) {
+@@ -3747,7 +3751,10 @@
+     }
+     wgpuDevicePoll(g_device, false, nullptr);
+     if (j.view) {
+-        if (wgpuSurfacePresent(g_surface) == WGPUStatus_Success) ps2::startup::presented("WebGPU");
++        {
++            const ps2::late_screen::Timer shown(ps2::late_screen::show);
++            if (wgpuSurfacePresent(g_surface) == WGPUStatus_Success) ps2::startup::presented("WebGPU");
++        }
+         wgpuTextureViewRelease(j.view);
+         wgpuTextureRelease(j.texture);
+     }
+@@ -7015,6 +7022,36 @@
+ // PS2_PRESENT_FAKE=<status>:<n> (a test aid) makes every n-th picture answer with that status number (3 Timeout, 4 Outdated, 5 Lost,
+ // 6 Error) without asking the driver, to check the handling above. Status 0 stands still for 12 s inside the wait instead (a stuck
+ // driver: the watchdog must say where the window thread is) and then asks the driver as usual.
++// PS2_TEST_LATE_SCREEN=<ms>:<every>, for tests: every so many pictures the screen keeps the program waiting that long.
++// PS2_TEST_SCREEN=<Hz>:<pictures>:<ms>:<every>, for tests: a made-up screen that shows one picture with each refresh, holds so many of them and stands
++// still for <ms> after every so many refreshes, as when a program that records or streams the picture takes it late. Use it with PS2_PRESENT_MODE=fifo.
++struct LateScreen {
++    unsigned ms = 0, every = 0, count = 0;
++    double hz = 0, last = 0;  // `last`: when the newest picture leaves, in seconds
++    unsigned holds = 2, stop_ms = 0, stop_every = 0, shown = 0;
++    std::deque<double> waiting;  // when each picture leaves
++    void screen() {
++        const auto seconds = [] { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); };
++        double now = seconds();
++        while (!waiting.empty() && waiting.front() <= now) waiting.pop_front();
++        while (waiting.size() >= std::max(1u, holds)) {
++            std::this_thread::sleep_for(std::chrono::duration<double>(std::max(0.0, waiting.front() - now)));
++            now = seconds();
++            while (!waiting.empty() && waiting.front() <= now) waiting.pop_front();
++        }
++        last = std::floor(std::max(last, now) * hz + 1.001) / hz;  // the next refresh that is still free
++        if (stop_every && ++shown % stop_every == 0) last += stop_ms / 1000.0;
++        waiting.push_back(last);
++    }
++    LateScreen() {
++        if (const char *t = std::getenv("PS2_TEST_LATE_SCREEN")) std::sscanf(t, "%u:%u", &ms, &every);
++        if (const char *t = std::getenv("PS2_TEST_SCREEN")) std::sscanf(t, "%lf:%u:%u:%u", &hz, &holds, &stop_ms, &stop_every);
++    }
++    void wait() {
++        if (hz > 0) screen();
++        if (every && ++count % every == 0) std::this_thread::sleep_for(std::chrono::milliseconds(ms));
++    }
++};
+ struct FakeStatus {
+     unsigned status = 0, every = 0, count = 0;
+     FakeStatus() {
+@@ -7348,6 +7385,8 @@
+     ps2::hitch::enter_present_stage("waiting for the next screen picture (wgpuSurfaceGetCurrentTexture)");
+     const bool faked = fake.hit();
+     if (faked && !fake.status) std::this_thread::sleep_for(std::chrono::seconds(12));
++    static LateScreen late;
++    late.wait();
+     if (faked && fake.status) st.status = static_cast<WGPUSurfaceGetCurrentTextureStatus>(fake.status);
+     else {
+         wt::Scope s(wt::kAcquire);
+@@ -7355,6 +7394,7 @@
+     }
+     ps2::hitch::enter_present_stage(nullptr);
+     const double acquire_ms = std::chrono::duration<double, std::milli>(PresentLog::Clock::now() - acquire_from).count();
++    ps2::late_screen::note(ps2::late_screen::free_picture, static_cast<std::uint64_t>(acquire_ms * 1000));
+     if (log.on) log.lap(log.acquire);
+     const bool reconfigure = note_acquire(st.status, acquire_ms);
+     if (st.status != WGPUSurfaceGetCurrentTextureStatus_SuccessOptimal && st.status != WGPUSurfaceGetCurrentTextureStatus_SuccessSuboptimal) {
+@@ -7384,6 +7424,8 @@
+         if (log.on) log.lap(log.present);
+         const auto finished = PresentLog::Clock::now();
+         using Millis = std::chrono::duration<double, std::milli>;
++        ps2::late_screen::note(ps2::late_screen::submit, static_cast<std::uint64_t>(Millis(flip_from - submit_from).count() * 1000));
++        ps2::late_screen::note(ps2::late_screen::show, static_cast<std::uint64_t>(Millis(finished - flip_from).count() * 1000));
+         if (const double ms = Millis(finished - submit_from).count(); ms > kSlowMs) {
+             static unsigned slow = 0;
+             if (slow < 20 || slow % 100 == 0) {
+diff --git a/tests/late_screen.cpp b/tests/late_screen.cpp
+new file mode 100644
+--- /dev/null
++++ b/tests/late_screen.cpp
+@@ -0,0 +1,28 @@
++// The counting behind the log line "late screen" (no window, no game).
++#include "ps2/late_screen.hpp"
++
++#include <thread>
++
++using namespace ps2::late_screen;
++
++int main() {
++    int failed = 0;
++    const auto check = [&failed](bool ok, const char *what) { if (!ok) ++failed, std::printf("FAILED: %s\n", what); };
++    note(free_picture, 29999), note(show, 16700);
++    check(take().total() == 0 && text(take()).empty(), "ordinary waits are not counted");
++    note(free_picture, 30000), note(free_picture, 214400), note(free_picture, 50000), note(show, 45000);
++    const Waits w = take();
++    check(w.total() == 4 && w.count[free_picture] == 3 && w.longest_us[free_picture] == 214400, "count and longest wait");
++    check(text(w) == "3 waits for a free picture, the longest 214 ms; 1 wait to show the picture, the longest 45 ms", "the text");
++    check(take().total() == 0, "every second starts anew");
++    { Timer t(submit); std::this_thread::sleep_for(std::chrono::milliseconds(35)); }
++    check(take().count[submit] == 1, "a timed wait");
++    note(window_system, 220000);
++    check(text(take()) == "1 wait for the window system, the longest 220 ms", "events of the window");
++    std::thread a([] { for (int i = 0; i < 1000; ++i) note(show, 30000 + i); }), c([] { for (int i = 0; i < 1000; ++i) note(show, 40000 + i); });
++    a.join(), c.join();
++    const Waits both = take();
++    check(both.count[show] == 2000 && both.longest_us[show] == 40999, "two threads at once");
++    std::printf("late screen test: %d failed\n", failed);
++    return failed != 0;
++}

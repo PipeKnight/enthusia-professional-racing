@@ -132,3 +132,6 @@ part-time-values.patch
 picture-format.patch
 pedals-follow.patch
 analog-feel.patch
+late-screen.patch
+catch-up.patch
+start-settings.patch
