@@ -1224,3 +1224,19 @@ Tried with a graphics card in the game's first, light screen, with pauses made o
 | 1,000 ms, or 200 ms again and again | left alone, as before |
 
 Not known: whether this is what the player saw, and how it feels in a race. The machine was shared with other work, so the numbers show the rule at work and not the speed of the game.
+
+## 2026-12-30 · Racing triggers: every action has a button of its own
+
+A player could not bind all actions with the racing triggers. With the game's own KEY CONFIG the triggers press Cross and Square, A and X pressed the same two, and nothing on the controller was L2 or R2, so gears could
+not be changed. `patches/free-buttons.patch`: while driving, the button that a trigger takes over presses L2 or R2 instead. In menus nothing changes.
+
+| While driving, KEY CONFIG unchanged | |
+| --- | --- |
+| right trigger, left trigger | accelerate, brake |
+| A, X | gear up, gear down (at a standstill: forwards, reverse) |
+| LB, RB | clutch, handbrake |
+| B, Y | driving display, view |
+
+`ps2padtest` presses all eight for eight different assignments of the pedals, for both players and with the places of both discs: each button of the console is reached exactly once. In a race on the US disc a virtual
+controller pressed the triggers, A, X, LB and RB, and the game stored accelerator, brake, gear up, gear down, clutch and handbrake. With GAS on R2 and BRAKE on L2 everything is as before. Not tried: a real controller, and
+A and X as gears in a race on the European disc.

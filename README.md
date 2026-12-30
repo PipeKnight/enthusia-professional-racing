@@ -63,7 +63,7 @@ logs are kept in the data folder: `%LOCALAPPDATA%\EnthusiaRecomp`, `~/.local/sha
 - **Settings for the next start** (F1, from 1.0.3): controller layout, 60 Hz with the European disc, automatic resolution or 1x for slow computers, Direct3D 12 or Vulkan, simple presentation. They
   count when you start the game again. Full screen, F1 or F11, is remembered too. An option below, or a choice in RecompLauncher other than the first, wins over them.
 - `--controls racing-triggers`, or Racing triggers in RecompLauncher, puts accelerator and brake on the triggers, over their whole way. From 1.0.3 they follow the game's own OPTION, KEY CONFIG,
-  and turn pages in the menus as L2 and R2. **To change gears with B and X**, give GAS to R2, BRAKE to L2, SHIFT UP to Circle and SHIFT DOWN to Square there, then choose SAVE in the same menu.
+  and turn pages in the menus as L2 and R2. While you drive, A shifts up and X down, LB is the clutch, RB the handbrake, B the driving display and Y the view. **To change gears with B and X**, give GAS to R2, BRAKE to L2, SHIFT UP to Circle and SHIFT DOWN to Square there, then choose SAVE in the same menu.
   All six buttons are free for the other actions then.
 - `--controls wheel` is for a steering wheel. **Calibrate it** with F6 or F1, Calibrate the wheel; the steps stand over the picture (from 1.0.3; before, only in the window's title).
 - `--help` lists every option.
