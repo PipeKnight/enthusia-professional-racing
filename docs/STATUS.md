@@ -1160,3 +1160,23 @@ of Battle Gear 3. Its test needs Windows and has not run here yet.
 Python reads and prints in the old code page of Windows, and the translator writes the names of its files in UTF-8. So some letters in the path of the data folder, such as a
 user's name, can stop the setup. My Rumble Racing port has the same lines: its setup failed on a real Windows in a folder with "Ł И" in its name and finished with this change,
 which I took over unchanged. Every part of the setup now uses UTF-8, and the package test runs in such a folder. For this game it has not run on Windows yet.
+
+## 2026-12-30 · Racing triggers and the game's own KEY CONFIG
+
+A player gave SHIFT DOWN to Square in the game's menu and then could not brake with the left trigger any more. The layout always sent Cross and Square for the triggers, also in the menus, where the car
+selection asks for L2 and R2 to turn its pages.
+
+`patches/pedals-follow.patch` changes both. Whether somebody drives is known from the function that the translator marks with `--driving`. Then the triggers press the buttons that the game keeps for GAS and
+BRAKE, eight words from `0x377D8C` on the US disc and from `0x381B8C` on the European one, `0xFC` further for player 2. Otherwise they are L2 and R2.
+
+| Same KEY CONFIG: gas R2, brake L2, up Circle, down Square | 1.0.2 | now |
+| --- | --- | --- |
+| right trigger half and full | no throttle | 15 and 31 of 31 |
+| left trigger half and full | shifts down | brake 15 and 31 of 31 |
+| B and X at full throttle | shift, without throttle | shift, throttle stays at 31 |
+| triggers in the car selection | Cross and Square | R2 and L2, the pages turn |
+
+**A whole race** in Rev City with manual gears was driven by a program and then repeated by a virtual controller with triggers, B and X. The game stored the same steering, throttle, brake and gears in all 10,875 pictures, with 13
+shifts up and 10 down, and both cars reached the finish. **KEY CONFIG stays** after SAVE in the OPTION menu and a new start with that memory card; without the save the default is back.
+
+Seen on the US disc. On the European one the controller data are right with a changed table; its menu pages were not looked at. Not tried: a real controller and two players in the game.

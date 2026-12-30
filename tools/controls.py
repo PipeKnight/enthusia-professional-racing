@@ -11,11 +11,19 @@ PEDAL_RANGE = "17-76,17-136"
 STICK_CURVE = "34,2"
 
 
-def environment(profile):
+# Where the game keeps the buttons that KEY CONFIG gives to GAS and BRAKE, and how far on those of player 2 are. The function that turns a controller into
+# the driving of a car (DRIVING in build.py) hands the table to its reader at 0x124480. Each is a word, the number of the button from 1 (Select) to 16 (Square).
+# With the racing triggers these two follow the menu, and in menus the triggers are L2 and R2.
+PEDALS = {"SLUS_209.67": "377D8C,377D90,FC", "SLES_531.25": "381B8C,381B90,FC"}
+
+
+def environment(profile, program=None):
     """Runner settings for a layout: classic, racing-triggers or wheel."""
     # The game never pauses for a lost controller. Without the empty moment it can be driven again sooner when the controller is back.
     env = {"PS2_PAD_PROFILE": profile, "PS2_PAD_EMPTY": "0"}
     if profile != "classic":
         env["PS2_PAD_PEDAL_RANGE"] = PEDAL_RANGE
+    if profile == "racing-triggers" and program in PEDALS:
+        env["PS2_PAD_PEDALS"] = PEDALS[program]
     env["PS2_PAD_WHEEL_CURVE" if profile == "wheel" else "PS2_PAD_STICK_CURVE"] = STICK_CURVE
     return env

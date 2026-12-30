@@ -1,0 +1,234 @@
+Racing triggers: L2 and R2 in menus, and in a race the buttons that the game's own controller menu names
+
+By PipeKnight. The layout "racing-triggers" always sent Cross and Square for the triggers. So pages could not be turned with L2 and R2 in the menus,
+and a player who gave Square to another action in the game's controller menu had that action on the left trigger, too, and no analog brake.
+With PS2_PAD_PEDALS the triggers are pedals only while the game lets the player drive, as the translator's --driving tells, and L2 and R2 otherwise.
+"menus" does only that. Three places in memory also say where the game keeps its buttons for gas and brake; the triggers then press those, with their
+whole way spread over PS2_PAD_PEDAL_RANGE. With gas on R2 and brake on L2 all other buttons are free for the other actions. Without the variable
+nothing changes. Driving is now known for each of two players.
+
+Test: ps2padtest with PS2_PAD_PROFILE=racing-triggers, PS2_PAD_PEDAL_RANGE and PS2_PAD_PEDALS, once as "menus" and once with places in memory.
+
+diff --git a/host/pad_test.cpp b/host/pad_test.cpp
+--- a/host/pad_test.cpp
++++ b/host/pad_test.cpp
+@@ -806,12 +806,12 @@
+ 
+     // through the pad protocol. The bytes: [3], [4] buttons, [6] right y, [7] left x, [15] Cross, [16] Square
+     const auto held = [](SDL_Scancode k, bool drives) {
+-        ps2::g_driven_frame = drives ? ps2::frames_run() : ~std::uint64_t{0};
++        ps2::g_driven_frame[0] = drives ? ps2::frames_run() : ~std::uint64_t{0};
+         tt_test_keys[k] = 1, pump();
+         const auto state = poll_state(0);
+         tt_test_keys[k] = 0, pump();
+         poll_state(0);
+-        ps2::g_driven_frame = ~std::uint64_t{0};
++        ps2::g_driven_frame[0] = ~std::uint64_t{0};
+         return state;
+     };
+     for (const SDL_Scancode k : {SDL_SCANCODE_UP, SDL_SCANCODE_W}) {
+@@ -828,6 +828,67 @@
+     check(buttons(escape) == ((1u << 3) | (1u << 12)), "Esc: Start and Triangle");
+ }
+ 
++// PS2_PAD_PEDALS in the racing-triggers layout: L2 and R2 in menus, and in a race the buttons of the game's own assignment.
++int test_pedals_follow(const std::string &spec) {
++    unsigned gas = 0, brake = 0, step = 0;
++    const bool table = std::sscanf(spec.c_str(), "%x,%x,%x", &gas, &brake, &step) == 3;
++    plug(0), plug(1);
++    pump();
++    set_up_pad(0), set_up_pad(1);
++    const auto assign = [&](int port, std::uint32_t g, std::uint32_t b) {
++        if (!table) return;
++        std::memcpy(&ps2::g_ram[gas + port * step], &g, 4), std::memcpy(&ps2::g_ram[brake + port * step], &b, 4);
++    };
++    const auto drive = [](int port, bool on) { ps2::g_driven_frame[port] = on ? ps2::frames_run() : ~std::uint64_t{0}; };
++    const auto byte = [](int bit) { return bit == 8 ? 19 : bit == 9 ? 20 : bit == 14 ? 15 : 16; };
++    // both triggers half pressed: these two bits and nothing else, with a pressure of their own on these two bytes only
++    const auto half = [&](int port, int g, int b, bool spread, const char *what) {
++        trigger(port, SDL_CONTROLLER_AXIS_TRIGGERRIGHT, 16384), trigger(port, SDL_CONTROLLER_AXIS_TRIGGERLEFT, 16384);
++        const auto a = poll_state(port);
++        bool good = buttons(a) == ((1u << g) | (1u << b));
++        for (int bit : {8, 9, 14, 15})
++            if (const int p = a[byte(bit)]; bit != g && bit != b) good = good && p == 0;
++            else good = good && (spread ? p > 20 && p < 100 : std::abs(p - 127) <= 2);
++        check(good, "port %d, %s: buttons %04X, L2 %d R2 %d Cross %d Square %d", port + 1, what, buttons(a), a[19], a[20], a[15], a[16]);
++    };
++    for (int port : {0, 1}) {
++        const int other = 1 - port;
++        assign(0, 15, 16), assign(1, 15, 16), drive(0, false), drive(1, false);
++        half(port, 9, 8, false, "in a menu");
++        drive(other, true);
++        half(port, 9, 8, false, "only the other player drives");
++        drive(port, true);
++        half(port, 14, 15, true, "in a race");
++        if (table) {
++            assign(port, 10, 9);
++            half(port, 9, 8, true, "gas on R2, brake on L2");
++            for (const auto &[id, bit] : {std::pair{SDL_CONTROLLER_BUTTON_A, 14}, {SDL_CONTROLLER_BUTTON_B, 13}, {SDL_CONTROLLER_BUTTON_X, 15}, {SDL_CONTROLLER_BUTTON_Y, 12},
++                                          {SDL_CONTROLLER_BUTTON_LEFTSHOULDER, 10}, {SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, 11}}) {
++                button(port, id, true);
++                const auto a = poll_state(port);
++                check(buttons(a) == ((1u << bit) | (1u << 9) | (1u << 8)) && a[20] < 100 && a[19] < 100, "port %d: button %d is free beside both pedals", port + 1, bit);
++                button(port, id, false);
++            }
++            assign(port, 16, 15);
++            half(port, 15, 14, true, "gas on Square, brake on Cross");
++            assign(port, 12, 9), pump();
++            const auto a = poll_state(port);
++            check(buttons(a) == ((1u << 11) | (1u << 8)) && a[19] > 20 && a[19] < 100 && !a[20] && !a[15] && !a[16], "port %d: gas on R1 is pressed, the brake keeps its pressure", port + 1);
++            for (std::uint32_t odd : {0u, 17u, 0xFFFFFFFFu, 9u}) {
++                assign(port, odd, 9);
++                half(port, 9, 8, true, "gas on something else");
++            }
++        }
++        drive(port, false);
++        half(port, 9, 8, false, "back in a menu");
++        trigger(port, SDL_CONTROLLER_AXIS_TRIGGERRIGHT, 0), trigger(port, SDL_CONTROLLER_AXIS_TRIGGERLEFT, 0);
++        const auto a = poll_state(port);
++        check(!buttons(a) && !a[19] && !a[20] && !a[15] && !a[16], "port %d: released", port + 1);
++    }
++    std::printf("pedal test: %d checks, %d failed\n", g_checks, g_failed);
++    return g_failed != 0;
++}
++
+ int main() {
+     std::setvbuf(stdout, nullptr, _IONBF, 0);
+     SDL_SetMainReady();
+@@ -843,6 +904,7 @@
+     ps2::iop::sio2::reset();
+     if (wheel::enabled()) return test_wheel();
+     pump();
++    if (const std::string spec = ps2::os::env("PS2_PAD_PEDALS"); !spec.empty()) return test_pedals_follow(spec);
+     if (SDL_getenv("PS2_PAD_STICK_CURVE")) return test_stick_feel();
+     if (int r[4] = {1, 255, 1, 255}; const char *spec = SDL_getenv("PS2_PAD_PEDAL_RANGE")) {
+         // PS2_PAD_PEDAL_RANGE_BAD=1: the window code has to refuse this value and keep the whole range
+diff --git a/host/window.cpp b/host/window.cpp
+--- a/host/window.cpp
++++ b/host/window.cpp
+@@ -40,6 +40,7 @@
+ #include <algorithm>
+ #include <array>
+ #include <atomic>
++#include <bit>
+ #include <chrono>
+ #include <cmath>
+ #include <filesystem>
+@@ -1025,12 +1026,50 @@
+     return static_cast<std::uint8_t>(128 + std::lround(std::copysign(stick * span, x - 128)));
+ }
+ 
++// The buttons that the triggers press in the racing-triggers layout, the brake first. Without PS2_PAD_PEDALS they are always Square and Cross.
++//   PS2_PAD_PEDALS=menus                       Square and Cross only while the game lets the player drive (ps2/driving.hpp), L2 and R2 otherwise
++//   PS2_PAD_PEDALS=<gas>,<brake>,<next player>  the same, and while driving the buttons that the game's own controller menu has for the two. The
++//                                              first two are the places of the assignment in memory (hex), the third is the distance to player 2.
++//                                              Each is a word with the number of the button on the console's pad, 1 Select to 16 Square.
++// L2, R2, Cross and Square carry the pressure; any other button is simply pressed.
++std::array<std::uint16_t, 2> pedal_buttons(int port) {
++    struct Places {
++        bool menus = false, known = false;
++        std::uint32_t gas = 0, brake = 0, step = 0;
++    };
++    static const Places places = [] {
++        Places p;
++        const std::string spec = ps2::os::env("PS2_PAD_PEDALS");
++        char more = 0;
++        if (spec.empty()) return p;
++        if (spec == "menus") p.menus = true;
++        else if (std::sscanf(spec.c_str(), "%x,%x,%x%c", &p.gas, &p.brake, &p.step, &more) == 3 && !((p.gas | p.brake | p.step) & 3) &&
++                 std::max(p.gas, p.brake) < ps2::kRamSize - 4 && p.step < ps2::kRamSize - 4 - std::max(p.gas, p.brake))
++            p.menus = p.known = true;
++        else {
++            std::fprintf(stderr, "[pad] PS2_PAD_PEDALS=%s is neither menus nor three places in memory; ignored\n", spec.c_str());
++            p = {};
++        }
++        return p;
++    }();
++    if (places.menus && !ps2::player_drives(port)) return {kL2, kR2};
++    if (!places.known) return {kSquare, kCross};
++    const auto button = [&](std::uint32_t place) {
++        std::uint32_t number = 0;
++        std::memcpy(&number, &ps2::g_ram[place + port * places.step], 4);
++        return number >= 1 && number <= 16 ? static_cast<std::uint16_t>(1u << (number - 1)) : std::uint16_t{0};
++    };
++    const std::uint16_t brake = button(places.brake), gas = button(places.gas);
++    if (!brake || !gas || brake == gas) return {kL2, kR2};  // on a stick, or not set
++    return {brake, gas};
++}
++
+ void poll_port(int port) {
+-    // The racing layout presents the analog triggers as pressure-sensitive face buttons.
++    // The racing layout presents the analog triggers as pressure-sensitive buttons.
+     static const bool triggers = ps2::os::env("PS2_PAD_PROFILE") == "racing-triggers";
+     const bool racing = triggers || (port == 0 && wheel::enabled());
+-    const std::uint16_t left_trigger = racing ? kSquare : kL2;
+-    const std::uint16_t right_trigger = racing ? kCross : kR2;
++    const auto [left_trigger, right_trigger] = triggers ? pedal_buttons(port) : racing ? std::array<std::uint16_t, 2>{kSquare, kCross} : std::array<std::uint16_t, 2>{kL2, kR2};
++    const bool pedals = triggers && (ps2::os::env("PS2_PAD_PEDALS").empty() || ps2::player_drives(port));
+     static bool plugged[2] = {true};
+     SDL_GameController *pad = g_pads[port];
+     if (const bool now = port_plugged(port); plugged[port] != now) {
+@@ -1084,15 +1123,15 @@
+         if (shifted[port] & kL1) physical |= kL2;
+         if (shifted[port] & kR1) physical |= kR2;
+         pressed |= gamepad_buttons(physical & ~shifted[port], g_keys.pad);
+-        const auto trigger = [&](SDL_GameControllerAxis a, std::uint16_t bit, std::uint8_t &pressure) {
++        const auto trigger = [&](SDL_GameControllerAxis a, std::uint16_t bit, bool brake, std::uint8_t &pressure) {
+             const int v = SDL_GameControllerGetAxis(pad, a);
+             if (v <= 2000 || (pressed & bit)) return;
+             pressed |= bit;
+             pressure = static_cast<std::uint8_t>((v * 255 + 16383) / 32767);
+-            if (triggers) pressure = pedal_pressure(bit == kSquare, pressure);
++            if (pedals) pressure = pedal_pressure(brake, pressure);
+         };
+-        trigger(SDL_CONTROLLER_AXIS_TRIGGERLEFT, left_trigger, l2);
+-        trigger(SDL_CONTROLLER_AXIS_TRIGGERRIGHT, right_trigger, r2);
++        trigger(SDL_CONTROLLER_AXIS_TRIGGERLEFT, left_trigger, true, l2);
++        trigger(SDL_CONTROLLER_AXIS_TRIGGERRIGHT, right_trigger, false, r2);
+         pad_steers = lx == 0x80;
+         stick(pad, SDL_CONTROLLER_AXIS_LEFTX, SDL_CONTROLLER_AXIS_LEFTY, lx, ly);
+         stick(pad, SDL_CONTROLLER_AXIS_RIGHTX, SDL_CONTROLLER_AXIS_RIGHTY, rx, ry);
+@@ -1127,8 +1166,14 @@
+                      static_cast<unsigned long long>(ps2::frames_run()), port + 1, pressed, names.empty() ? " none" : names.c_str(), lx, ly, rx, ry,
+                      pressed & left_trigger ? l2 : 0, pressed & right_trigger ? r2 : 0);
+     }
+-    ps2::set_pad_pressure(racing ? 15 : 8, l2, port);
+-    ps2::set_pad_pressure(racing ? 14 : 9, r2, port);
++    // A button that no longer belongs to a trigger must not keep its last pressure.
++    static std::array<int, 2> held[2] = {{8, 9}, {8, 9}};
++    const std::array<int, 2> now_held = {std::countr_zero(left_trigger), std::countr_zero(right_trigger)};
++    if (held[port] != now_held)
++        for (const int button : held[port]) ps2::set_pad_pressure(button, 0xFF, port);
++    held[port] = now_held;
++    ps2::set_pad_pressure(now_held[0], l2, port);
++    ps2::set_pad_pressure(now_held[1], r2, port);
+     ps2::set_pad_buttons(pressed, port);
+     ps2::set_pad_axis(0, rx, port);
+     ps2::set_pad_axis(1, ry, port);
+diff --git a/runtime/include/ps2/driving.hpp b/runtime/include/ps2/driving.hpp
+--- a/runtime/include/ps2/driving.hpp
++++ b/runtime/include/ps2/driving.hpp
+@@ -7,17 +7,18 @@
+ 
+ namespace ps2 {
+ 
+-// The picture in which the game last let player 1 drive a car. Menus, the pause menu and replays do not count.
+-inline std::atomic<std::uint64_t> g_driven_frame{~std::uint64_t{0}};
++// The picture in which the game last let each player drive a car. Menus, the pause menu and replays do not count.
++inline std::atomic<std::uint64_t> g_driven_frame[2] = {~std::uint64_t{0}, ~std::uint64_t{0}};
+ 
+ // At the start of the function that turns a controller into the driving of a car (the translator's --driving). `player` points to its number.
+ inline void driving(std::uint32_t player) {
+-    if ((player & 0x1FFFFFFu) + 4 <= kRamSize && !g_ram[player & 0x1FFFFFFu]) g_driven_frame.store(frames_run(), std::memory_order_relaxed);
++    if ((player & 0x1FFFFFFu) + 4 > kRamSize) return;
++    if (const auto number = g_ram[player & 0x1FFFFFFu]; number < 2) g_driven_frame[number].store(frames_run(), std::memory_order_relaxed);
+ }
+ 
+ // A key can mean the throttle while this is true and something else in a menu.
+-inline bool player_drives() {
+-    const std::uint64_t last = g_driven_frame.load(std::memory_order_relaxed), now = frames_run();
++inline bool player_drives(int player = 0) {
++    const std::uint64_t last = g_driven_frame[player].load(std::memory_order_relaxed), now = frames_run();
+     return last <= now && now - last <= 3;
+ }
+ 

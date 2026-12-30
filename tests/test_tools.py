@@ -182,6 +182,16 @@ class Player(unittest.TestCase):
             self.assertEqual(view.both(program).split("\n")[:-1],
                              [f"3 {p:x} 4 3f800000" for p in places] + [f"4 {p:x} 4 3f400000" for p in places])
 
+    def test_the_triggers_follow_the_menu_on_every_known_disc_only(self):
+        import controls
+        self.assertEqual(set(controls.PEDALS), set(view.VIEWS))
+        for program, places in controls.PEDALS.items():
+            gas, brake, step = (int(p, 16) for p in places.split(","))
+            self.assertEqual((brake - gas, step, gas % 4), (4, 0xFC, 0))
+            self.assertEqual(controls.environment("racing-triggers", program)["PS2_PAD_PEDALS"], places)
+            self.assertNotIn("PS2_PAD_PEDALS", controls.environment("classic", program))
+        self.assertNotIn("PS2_PAD_PEDALS", controls.environment("racing-triggers", "ABCD_123.45"))
+
     def test_icons_are_whole_and_alike(self):
         import icons
         png, ico, icns = ((ROOT / f"packaging/icon.{kind}").read_bytes() for kind in ("png", "ico", "icns"))

@@ -3,6 +3,8 @@ You can now switch to **16:9 in the F1 menu** while you play.
 ### Changes since 1.0.2
 
 - **Picture format in the F1 menu:** choose 4:3 or 16:9 there. It changes at once, and the game remembers it for the next start. 16:9 shows a third more at both sides; the race display and the menus are stretched, because the game has them for 4:3 only. The default stays 4:3. If you choose 16:9 in RecompLauncher or start with `--widescreen`, the game always starts with 16:9.
+- **Racing triggers follow KEY CONFIG:** if you gave Square or Cross to another action in the game's own menu, the triggers did that action as well, and could stop working as pedals. Now they press whatever KEY CONFIG names for GAS and BRAKE, over their whole way. For manual gears on B and X: GAS on R2, BRAKE on L2, SHIFT UP on Circle, SHIFT DOWN on Square, then SAVE in the same menu.
+- **Racing triggers in the menus** are L2 and R2, so they turn the pages, for example when you choose a car.
 - **The window** takes the new shape too, unless you have changed its size yourself.
 - **Editor on Windows:** if you opened `keys.ini` from the F1 menu right after the setup, in the same start, the editor could close together with the game. It stays open now.
 
