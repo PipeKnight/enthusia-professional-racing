@@ -14,6 +14,7 @@ You can now switch to **16:9 in the F1 menu** while you play.
 - **The game takes less space.** After the setup, whatever only the setup needed is deleted. When the game has to be compiled again, after an update or because you change to the other edition, the Windows program says so and downloads about 115 MB of build tools.
 - **If the setup fails, it says why:** the last lines name the reason and the first error of the compiler, or that a virus scanner or Windows stopped a program. The newest file in the `logs` folder says the same.
 - **Display settings in the F1 menu:** window size, VSync, less input lag and the speed in the title. Changes count at once and are remembered.
+- **Linux and macOS:** the compilers that translate parts of the game while you play stop when you close it, also after a crash. Until now they went on for a while and slowed the computer.
 - **The log says what the game waited for** when the picture stood still for a moment, and which display shows it. If the game stutters, please attach the log.
 - **A short pause of the screen, up to a quarter of a second, is made up for:** the next pictures come a little faster until the race is on time again, if the computer has time to spare.
 - **Sticks and triggers in the F1 menu:** set the dead zone of the left stick, how directly the car follows it, and where the triggers begin to press and are fully pressed. Changes count at once and are remembered. "Put back the defaults" returns to the original. A choice made under "Left stick" before stays.

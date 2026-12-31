@@ -140,3 +140,5 @@ f1-display-settings.patch
 wheel-page.patch
 full-picture.patch
 usb-wheel.patch
+mip-addresses.patch
+compilers-end.patch

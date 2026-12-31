@@ -1306,3 +1306,14 @@ Taken over from my Rumble Racing port, where the choice of the folder and the cl
 - `forget_old_places()` in `tools/build.py`: a setup that was broken off goes on when another copy of CMake runs than the last time.
 
 `tests/windows_first_setup.py` sets the finished EXE up on GitHub's Windows with the real build tools, cleans them, compiles with what stays, and breaks a build off twice. Not tried: a whole setup with the disc on Windows, and moving a real installation.
+
+## 2026-12-31 · Three repairs shared with my other PS2 ports
+
+- **Compilers that went on after the game was closed** (`patches/compilers-end.patch`, Linux and macOS). The game compiles vector programs the setup did not meet while it is played. I closed the real US game on Linux with software drawing while
+  three compilers were at work, with a compiler slowed down for the test. Closed like a window, the same with the log copy on, and ended by force: 1.5 seconds later no compiler was left; without the patch it was three each time. The game itself was gone in less than a second. Without a disc, `ps2exitcompilerstest` checks it with every package. A run with `--frames`, as in the setup, waits for the compilers on purpose. Not tried: the game on macOS.
+- **The places of smaller textures** (`patches/mip-addresses.patch`). The game lets the chip work them out on Marco Strada and Tsukuba; on the other three recorded courses it does not. In 8.2 million triangles of those two laps the old and the new
+  rule name the same places, and all 560 pictures of the five laps (software drawing, every 150th picture) are the same as before and as the stored sums. So nothing is known to look different; the patch is here for courses I have not
+  recorded.
+- **A clean-up that is ended by force** left a temporary folder in the game's folder. The next clean-up deletes it.
+
+The package of this state passed its check with both discs: setup, clean-up, both ways to start, and 16 of 16 race pictures as before.

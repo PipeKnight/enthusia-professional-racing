@@ -500,6 +500,8 @@ class Player(unittest.TestCase):
             (slot / "build").mkdir(parents=True)
             (slot / desktop.RUNNER).write_text("game")
             (slot / "build/build.ninja").write_text("old")
+            (slot / "tmplz5xp7ww").mkdir()  # of a clean-up that was ended by force
+            (slot / "tmplz5xp7ww/misses.txt").write_text("")
             (slot / "ready.json").write_text(json.dumps({desktop.RUNNER: desktop.digest(slot / desktop.RUNNER)}))
             args = argparse.Namespace(disc=temp / "disc.bin", data_dir=temp, setup_dir=temp / "setup", direct=False, jobs=1, cpu="auto", api="software")
             with mock.patch.object(desktop, "slot_for", lambda *a: (slot, sys.executable)), mock.patch.object(desktop.discs, "known", lambda elf: None), \
@@ -508,6 +510,7 @@ class Player(unittest.TestCase):
                 image = desktop.setup(args)[2]
                 self.assertTrue(image.is_file() and image.read_bytes() == plain)
                 self.assertFalse((slot / "build/build.ninja").exists())
+                self.assertEqual(list(slot.glob("tmp*")), [])
                 desktop.setup(args)
                 self.assertEqual(starts.call_count, 1)
                 image.unlink()
