@@ -7,6 +7,7 @@ GRAPHICS = [("auto", "automatic"), *([("dx12", "Direct3D 12")] if sys.platform =
 SETTINGS = [
     ("start_fullscreen", "fullscreen", "Full screen", [("off", "off"), ("on", "on")]),
     ("start_controls", "controls", "Controller layout", [("classic", "Classic"), ("racing-triggers", "Racing triggers"), ("wheel", "Steering wheel")]),
+    ("start_wheel", "wheel_type", "Wheel turns", [("pro", "up to 900 degrees"), ("force", "about 200 degrees"), ("stick", "as a controller's stick")]),
     ("start_refresh", "refresh", "Pictures a second", [("disc", "50 as on the disc"), ("60", "60")]),
     ("start_resolution", "scale", "Internal scale", [("menu", "as set in this menu"), ("auto", "automatic, 2x or 1x"), ("low-spec", "1x for slow computers")]),
     ("start_graphics", "api", "Graphics", GRAPHICS),

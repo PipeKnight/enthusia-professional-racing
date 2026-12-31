@@ -139,3 +139,4 @@ free-buttons.patch
 f1-display-settings.patch
 wheel-page.patch
 full-picture.patch
+usb-wheel.patch

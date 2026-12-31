@@ -28,6 +28,15 @@ def wheel_actions(program):
     return ";".join(f"{word}|{text}|{button}|" + (f"{table + 4 * place:X}" if isinstance(place, int) else place or "") for word, text, button, place in WHEEL)
 
 
+# The game's own USB wheels: Driving Force Pro ("pro", the only one it lets turn all the way at any speed) and Driving Force ("force"). "stick": as up to 1.0.2.
+# The first player's wheel sits on the second socket.
+WHEEL_TYPES = ("pro", "force", "stick")
+
+
+def usb_wheel(profile, kind):
+    return {"PS2_WHEEL_USB": kind, "PS2_WHEEL_USB_PORT": "2"} if profile == "wheel" and kind in WHEEL_TYPES[:2] else {}
+
+
 def environment(profile, program=None):
     """Runner settings for a layout: classic, racing-triggers or wheel."""
     # The game never pauses for a lost controller. Without the empty moment it can be driven again sooner when the controller is back.

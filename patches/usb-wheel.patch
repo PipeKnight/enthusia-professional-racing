@@ -1,0 +1,573 @@
+The wheel layout through the game's own USB wheel: Driving Force or Driving Force Pro (PS2_WHEEL_USB, PS2_WHEEL_USB_PORT)
+
+By PipeKnight, after a player's report that the front wheels never reach full lock at speed. As a pad's stick the wheel gets what the game means for a thumb:
+steering that builds up slowly and an angle that shrinks with the speed. Enthusia knows four Logitech wheels and lets the Driving Force Pro alone turn all the way at
+any speed. The emulated wheel can now be a Pro with 14 bits of steering, sit on either socket (this game gives one to each player), is plugged in after an older
+quick save was loaded and pulled out when a save with a wheel is loaded without one. Steering and pedals go there while the player drives; buttons, menus and
+everything else stay with the pad, and so do steering and
+pedals until the game has set the wheel up and while it does not fetch its reports.
+
+No code from other emulators; what the wheel has to send was read from the drivers on the discs. Without PS2_WHEEL_USB nothing changes.
+Needs wheel-page.patch. Test: build/ps2usbwheeltest
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -250,8 +250,13 @@
+     add_executable(ps2fullpicturetest EXCLUDE_FROM_ALL tests/full_picture.cpp)
+     target_include_directories(ps2fullpicturetest PRIVATE runtime/src)
+     target_link_libraries(ps2fullpicturetest PRIVATE ps2runtime)
++    # the wheel as a driver on the disc sees it (no game data): cmake --build build --target ps2usbwheeltest
++    add_executable(ps2usbwheeltest EXCLUDE_FROM_ALL tests/usb_wheel.cpp)
++    target_include_directories(ps2usbwheeltest PRIVATE runtime/src/iop)
++    target_link_libraries(ps2usbwheeltest PRIVATE ps2runtime)
+     if(WIN32)
+         target_link_libraries(ps2fullpicturetest PRIVATE synchronization)
++        target_link_libraries(ps2usbwheeltest PRIVATE synchronization)
+     endif()
+     add_executable(ps2displaylinestest EXCLUDE_FROM_ALL tests/display_lines.cpp)
+     target_include_directories(ps2displaylinestest PRIVATE runtime/src)
+diff --git a/host/wheel.hpp b/host/wheel.hpp
+--- a/host/wheel.hpp
++++ b/host/wheel.hpp
+@@ -415,7 +415,10 @@
+     return {bit(kBrake), bit(kGas)};
+ }
+ 
++inline double turn = 0;  // where the wheel stands, -1 left to 1 right, in its full fineness and without a dead middle unless the player's file has one
++
+ inline void read(std::uint16_t &pressed, std::uint8_t &lx, std::uint8_t &brake, std::uint8_t &gas, bool driving) {
++    turn = 0;
+     if (!ready || asking() || !connected()) { armed = false; return; }
+     auto axis = [](int i) {
+         const double low = active.dead / 100.0, high = i < 2 ? active.range / 100.0 : 1.0;
+@@ -425,6 +428,8 @@
+     if (!armed && (throttle || stop)) return;
+     armed = true;
+     const double steering = axis(kRight) - axis(kLeft);
++    if (active.dead != 3) turn = steering;
++    else turn = std::clamp((travel(active.map[kRight]) - travel(active.map[kLeft])) * 100 / active.range, -1.0, 1.0);
+     if (steering != 0) lx = static_cast<std::uint8_t>(128 + std::lround(steering * (steering > 0 ? 127 : 128)));
+     for (std::size_t i = kButtons; i < active.map.size(); ++i)
+         if (const int button = button_now(actions()[i], driving); button && travel(active.map[i]) > 0.5) pressed |= static_cast<std::uint16_t>(1u << (button - 1));
+diff --git a/host/wheel_force.hpp b/host/wheel_force.hpp
+--- a/host/wheel_force.hpp
++++ b/host/wheel_force.hpp
+@@ -1,4 +1,5 @@
+ #pragma once
++#include <cmath>
+ #include "ps2/wheel_feedback.hpp"
+ #include <SDL.h>
+ #include <cstdio>
+@@ -86,7 +87,7 @@
+     return w && SDL_GetKeyboardFocus() == w && wheel::armed && !wheel::asking() && wheel::connected();
+ }
+ inline void stop() {
+-    usb::input = usb::axes(511, 0, 0);
++    usb::input = usb::axes(usb::kFull / 2, 0, 0);
+     motor.close();
+ }
+ inline bool event(const SDL_Event &e, SDL_Window *w, bool menu) {
+@@ -110,25 +111,47 @@
+     else if (!menu && focused(w)) {
+         auto axes = usb::input.load();
+         auto *d = wheel::find(wheel::active.map[0]);
+-        if (d && !(axes >> 16) && std::abs(int(axes & 1023) - 511) < 35)
++        if (d && !(axes >> 16) && std::abs(int(axes & usb::kFull) - usb::kFull / 2) < 560)
+             motor.arm(d->handle);
+     }
+     return true;
+ }
+-inline void poll(SDL_Window *w, bool blocked, std::uint16_t pressed, int lx, int gas, int brake) {
++// Steering 0..255 and the pedals go to the game's USB wheel. True when that is how they reach the game (PS2_WHEEL_USB): then the pad has to let go of them.
++// In menus and while the game does not fetch the wheel's reports they stay with the pad. Until the game has set the wheel up they go both ways.
++inline bool poll(SDL_Window *w, bool blocked, std::uint16_t pressed, int lx, int gas, int brake, bool driving) {
+     if (!usb::enabled())
+-        return;
+-    if (blocked || !focused(w))
+-        return stop();
+-    const int x = lx > 128 ? 511 + (lx - 128) * 512 / 127 : lx * 511 / 128;
+-    usb::input = usb::axes(x, (pressed & 0x4000) ? gas : 0, (pressed & 0x8000) ? brake : 0);
++        return false;
++    if (blocked) {
++        stop();
++        return false;
++    }
++    if (!focused(w))
++        motor.close();
++    static std::uint32_t seen = 0;
++    static std::uint64_t at = 0;
++    const std::uint64_t now = ps2::frames_run();
++    if (usb::reports != seen || now < at) at = usb::reports != seen ? now : 0, seen = usb::reports;
++    const bool there = at && now - at <= 30;
++    if (usb::steers() && (!driving || !there)) {
++        usb::input = usb::axes(usb::kFull / 2, 0, 0);
++        return false;
++    }
++    if (!usb::steers() && !focused(w)) {
++        stop();
++        return false;
++    }
++    const double turn = usb::steers() && wheel::turn != 0 ? wheel::turn : (lx - 128) / (lx > 128 ? 127.0 : 128.0);
++    usb::input = usb::axes(std::clamp(int(std::lround((turn + 1) / 2 * usb::kFull)), 0, usb::kFull), gas, brake);
+     if (pressed & 8)
+         motor.close();
+     motor.drive(usb::millis());
++    return usb::steers() && usb::settled;
+ }
+ inline std::string status() {
+     if (!usb::enabled())
+         return {};
++    if (!usb::gain())
++        return {};
+     if (usb::gain() < 0)
+         return " | USB trace only";
+     if (!usb::ready)
+diff --git a/host/window.cpp b/host/window.cpp
+--- a/host/window.cpp
++++ b/host/window.cpp
+@@ -1193,7 +1193,12 @@
+     } else {
+         rumble(port);  // while the game waits its rumble is not sent again, so it stops after 200 ms
+     }
+-    if (port == 0) wheel_force::poll(g_window, g_menu.is_open() || g_block_input[port], pressed, lx, r2, l2);
++    if (port == 0 && wheel::enabled()) {
++        const bool driving = ps2::player_drives(port);
++        const auto [brake_bit, gas_bit] = wheel::pedal_buttons(driving);
++        if (wheel_force::poll(g_window, g_menu.is_open() || g_block_input[port], pressed, lx, pressed & gas_bit ? r2 : 0, pressed & brake_bit ? l2 : 0, driving))
++            pressed &= static_cast<std::uint16_t>(~(brake_bit | gas_bit)), lx = 0x80, l2 = r2 = 0xFF;
++    }
+     if (port == 0 && wheel::enabled()) l2 = pedal_pressure(true, l2), r2 = pedal_pressure(false, r2), lx = wheel_steering(lx);
+     else if (pad_steers) lx = analog_feel::steer(lx);
+     static std::uint64_t last[2] = {~0ull, ~0ull};
+diff --git a/runtime/include/ps2/wheel_feedback.hpp b/runtime/include/ps2/wheel_feedback.hpp
+--- a/runtime/include/ps2/wheel_feedback.hpp
++++ b/runtime/include/ps2/wheel_feedback.hpp
+@@ -26,21 +26,45 @@
+     static const int setting = os::env("PS2_PAD_PROFILE") == "wheel" ? parse(os::env("PS2_WHEEL_FFB")) : 0;
+     return setting;
+ }
+-inline bool enabled() { return gain() != 0; }
++// PS2_WHEEL_USB=pro or force: steering and pedals of the wheel layout reach the game through its own USB wheel, a Driving Force Pro (14 bits of steering,
++// up to 900 degrees) or a Driving Force (10 bits), and no longer as the stick of a pad. For games that know these wheels. Without force feedback as well.
++inline bool steers() {
++    static const bool on = os::env("PS2_PAD_PROFILE") == "wheel" && (os::env("PS2_WHEEL_USB") == "pro" || os::env("PS2_WHEEL_USB") == "force");
++    return on;
++}
++inline int model() {  // 0 none, 1 Driving Force, 2 Driving Force Pro
++    static const int which = steers() ? (os::env("PS2_WHEEL_USB") == "pro" ? 2 : 1) : gain() ? 1 : 0;
++    return which;
++}
++inline bool pro() { return model() == 2; }
++inline bool enabled() { return model() != 0; }
++// PS2_WHEEL_USB_PORT=2: the other socket. Some games give the wheel of one to the first player and that of the other to the second.
++inline int root_port() {
++    static const int port = os::env("PS2_WHEEL_USB_PORT") == "2" ? 1 : 0;
++    return port;
++}
++constexpr int kFull = 16383;  // steering as we keep it, whatever the wheel sends of it
+ inline std::uint64_t millis() {
+     using namespace std::chrono;
+     return duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
+ }
+ using Byte = std::uint8_t;
+-using Report = std::array<Byte, 7>;
++using Report = std::array<Byte, 8>;
+ constexpr std::uint32_t axes(int x, Byte gas, Byte brake) {
+     return std::uint32_t(x) | (std::uint32_t(gas) << 16) | (std::uint32_t(brake) << 24);
+ }
+ constexpr Report report(std::uint32_t v) {
+     Byte gas = v >> 16, brake = v >> 24;
+-    return {Byte(v), Byte((v >> 8) & 3), 0, 255, 8, Byte(255 - gas), Byte(255 - brake)};
++    const unsigned x = (v & kFull) >> 4;
++    return {Byte(x), Byte(x >> 8), 0, 255, 8, Byte(255 - gas), Byte(255 - brake)};
++}
++constexpr Report pro_report(std::uint32_t v) {
++    const Byte gas = v >> 16, brake = v >> 24;
++    return {Byte(v), Byte((v & kFull) >> 8), 0, 128, 128, Byte(255 - gas), Byte(255 - brake), 0x11};
+ }
+-inline std::atomic<std::uint32_t> input{axes(511, 0, 0)};
++inline std::atomic<std::uint32_t> input{axes(kFull / 2, 0, 0)};
++inline std::atomic<bool> settled{false};  // the game has set the wheel up: from now on it counts there, no longer the pad
++inline std::atomic<std::uint32_t> reports{0};  // how many the game has fetched
+ inline std::atomic<std::uint64_t> output{0};
+ inline std::atomic<unsigned> generation{0};
+ inline std::atomic<bool> ready{false};
+diff --git a/runtime/src/iop/hw.cpp b/runtime/src/iop/hw.cpp
+--- a/runtime/src/iop/hw.cpp
++++ b/runtime/src/iop/hw.cpp
+@@ -148,7 +148,7 @@
+ }
+ 
+ void poll_wheel(std::uint64_t time) {
+-    if (wheel_usb::enabled() && wheel_bus.tick(time)) raise_interrupt(22);
++    if (wheel_bus.on() && wheel_bus.tick(time)) raise_interrupt(22);
+ }
+ 
+ void reset() {
+@@ -243,7 +243,7 @@
+ }
+ 
+ std::uint32_t ohci_read(std::uint32_t a) {
+-    if (wheel_usb::enabled()) {
++    if (wheel_bus.on()) {
+         auto i = (a - 0x1F801600u) >> 2;
+         if (i == 13 || i == 14 || i == 21 || i == 22) return wheel_bus.read(i);
+     }
+@@ -260,7 +260,7 @@
+ void ohci_write(std::uint32_t a, std::uint32_t v) {
+     const std::uint32_t reg = (a - 0x1F801600u) >> 2;
+     if (reg >= 0x18) return;
+-    if (wheel_usb::enabled()) {
++    if (wheel_bus.on()) {
+         wheel_bus.write(reg, v);
+         if (reg == 2 || reg == 21 || reg == 22) return;
+     }
+@@ -416,7 +416,7 @@
+     s.map(g_regs);
+     s.pod(g_dma);
+     s.pod(g_ohci);
+-    if (s.loading() && wheel_usb::enabled()) wheel_bus.restore();
++    if (s.loading()) wheel_bus.restore();
+     s.pod(g_scratchpad);
+ }
+ 
+diff --git a/runtime/src/iop/wheel_usb.hpp b/runtime/src/iop/wheel_usb.hpp
+--- a/runtime/src/iop/wheel_usb.hpp
++++ b/runtime/src/iop/wheel_usb.hpp
+@@ -6,7 +6,7 @@
+ #include <cstdio>
+ #include <cstring>
+ 
+-// One full-speed wheel on OHCI root port 1. Only the guest USBD control
++// One full-speed wheel on an OHCI root port (root_port()). Only the guest USBD control
+ // and periodic interrupt lists are needed. Never DMA outside IOP RAM.
+ namespace ps2::wheel_usb {
+ struct Controller {
+@@ -18,13 +18,33 @@
+     std::uint64_t last = 0;
+     U frame = 0, port = 0, done = 0, blockedAt = 0;
+     std::array<B, 8> setup{};
++    int turned = kFull / 2;  // steering of the last report
++    int slot = root_port();
++    U plug_in = 100;         // the frame from which on it is plugged in
++    U moved = 0;             // the frame in which the player first moved it clearly since it was plugged in
++    U first_report = 0;      // and that of its first report
++    bool left = false;       // a saved state had a wheel, this start has none: the game is told that it was pulled out
+     Mixer mixer{};
+     void restore() {
+         reset();
+         frame = blockedAt = r[14] & 65535;
+-        port = r[21];
+         done = r[12];
++        const bool first = r[21] & 1, second = r[22] & 1;  // where the saved state had its wheel
++        left = !enabled() && (first || second);
++        slot = left ? second : root_port();
++        port = r[21 + slot];
++        if (first || second)
++            if (left || (r[21 + slot] & 1) == 0 || ((r[23] & 255) && (r[23] & 255) != U(model()))) {  // another wheel or none: pulled out, and the right one plugged in half a second later
++                if (!left && !(r[21 + slot] & 1)) slot = second;
++                port = 0x10100;
++                r[3] |= 64;
++                plug_in = frame + 500;
++                std::fprintf(stderr, "[wheel-usb] the saved state had another wheel: unplugged\n");
++            } else {
++                settled = (r[23] >> 8) != 1;  // 1: saved while the game was still setting it up
++            }
+     }
++    bool on() const { return left || enabled(); }
+     bool valid(U a, U n) const { return a > 0 && a < size && n <= size - a; }
+     U get(U a) const {
+         U v = 0;
+@@ -38,6 +58,10 @@
+     }
+     void reset() {
+         last = frame = port = done = blockedAt = 0;
++        plug_in = 100;
++        moved = first_report = 0;
++        settled = false;
++        turned = kFull / 2;
+         setup = {};
+         mixer = {};
+         if (enabled())
+@@ -50,7 +74,7 @@
+                 std::memset(r, 0, 24 * sizeof(U));
+             }
+             r[2] |= value & 6;
+-        } else if (index == 21) {
++        } else if (index == 21u + slot) {
+             port &= ~(value & 0x1f0000);
+             if (value & 16) {
+                 mixer = {};
+@@ -70,9 +94,9 @@
+         }
+     }
+     U read(U index) const {
+-        if (index == 21)
++        if (index == 21u + slot)
+             return port;
+-        if (index == 22)
++        if (index == 22u - slot)
+             return 0x100;
+         if (index == 14)
+             return frame & 0xffff;
+@@ -86,6 +110,14 @@
+             2,    5,    9, 0x19, 1,    0x29, 12,   0x25, 1,    0x75, 1, 0x95, 12, 0x81, 2, 0x95, 2,    0x81,
+             3,    0x75, 8, 0x95, 4,    0x26, 0xff, 0,    5,    1,    9, 0x32, 9,  0x39, 9, 0x33, 9,    0x34,
+             0x81, 2,    6, 0,    0xff, 9,    1,    0x75, 8,    0x95, 7, 0x91, 2,  0xc0};
++        // Driving Force Pro: 14 bits of steering, 14 buttons, hat, both pedals together, accelerator, brake, state. Made from what the drivers on the discs read.
++        static constexpr B hid_pro[] = {
++            5, 1, 9, 4, 0xa1, 1, 0x15, 0, 0x26, 0xff, 0x3f, 0x75, 14, 0x95, 1, 9, 0x30, 0x81, 2, 5, 9, 0x19, 1, 0x29, 14, 0x25, 1, 0x75, 1, 0x95, 14, 0x81, 2,
++            5, 1, 9, 0x39, 0x25, 7, 0x75, 4, 0x95, 1, 0x81, 0x42, 0x26, 0xff, 0, 0x75, 8, 0x95, 3, 9, 0x31, 9, 0x32, 9, 0x35, 0x81, 2,
++            6, 0, 0xff, 9, 1, 0x95, 1, 0x81, 2, 9, 2, 0x95, 8, 0x91, 2, 0xc0};
++        static constexpr B dev_pro[] = {18, 1, 0x10, 1, 0, 0, 0, 8, 0x6d, 4, 0x98, 0xc2, 6, 0x11, 0, 1, 0, 1};
++        static constexpr B cfg_pro[] = {9, 2, 41, 0, 1, 1, 0, 0x80, 40, 9, 4, 0, 0, 2, 3, 0, 0, 0, 9, 0x21, 0x10, 1, 0, 1, 0x22, sizeof(hid_pro), 0, 7,
++                                        5, 0x81, 3, 8, 0, 10, 7, 5, 2, 3, 8, 0, 10};
+         static constexpr B dev[] = {18, 1, 0x10, 1, 0, 0, 0, 8, 0x6d, 4, 0x94, 0xc2, 0, 0, 0, 1, 0, 1};
+         static constexpr B cfg[] = {9, 2,    41, 0, 1, 1,    0,    0x80, 40, 9, 4,    0,           0, 2,
+                                     3, 0,    0,  0, 9, 0x21, 0x10, 1,    0,  1, 0x22, sizeof(hid), 0, 7,
+@@ -97,15 +129,15 @@
+         };
+         if (setup[1] == 6) {
+             if (setup[3] == 1)
+-                return send(dev, sizeof(dev));
++                return pro() ? send(dev_pro, sizeof(dev_pro)) : send(dev, sizeof(dev));
+             if (setup[3] == 2)
+-                return send(cfg, sizeof(cfg));
++                return pro() ? send(cfg_pro, sizeof(cfg_pro)) : send(cfg, sizeof(cfg));
+             if (setup[3] == 0x22)
+-                return send(hid, sizeof(hid));
++                return pro() ? send(hid_pro, sizeof(hid_pro)) : send(hid, sizeof(hid));
+             if (setup[3] == 3) {
+                 B s[64] = {4, 3, 9, 4};
+                 if (setup[2]) {
+-                    const char *name = "Logitech Driving Force";
++                    const char *name = pro() ? "Logitech Driving Force Pro" : "Logitech Driving Force";
+                     s[0] = 2 + 2 * std::strlen(name);
+                     for (int i = 0; name[i]; ++i)
+                         s[2 + i * 2] = name[i];
+@@ -123,8 +155,24 @@
+             if (ep == 0)
+                 n = reply(data, n);
+             else if (ep == 1) {
+-                auto bytes = report(input.load());
+-                n = std::min(n, 7u);
++                // The driver on Enthusia's discs takes a jump of the 10-bit steering by about a multiple of 256 for a misread byte and drops it. A real wheel
++                // does not jump like that: 30 ms from the middle to the end.
++                // At first the wheel lies at rest for a second: with the Driving Force, Enthusia's disc takes a pedal that is down in the first reports for one that
++                // is released, and it stays without effect.
++                if (!first_report)
++                    first_report = frame;
++                const std::uint32_t now = settled || frame - first_report >= 1000 ? input.load() : axes(kFull / 2, 0, 0);
++                turned += std::clamp(int(now & kFull) - turned, -3040, 3040);
++                const std::uint32_t shown = (now & 0xffff0000u) | U(turned);
++                auto bytes = pro() ? pro_report(shown) : report(shown);
++                ++reports;
++                // Games fetch reports long before they use the wheel. Enthusia starts to set it up when the player moves it, and that takes three seconds, for the
++                // Pro until it has asked for 900 degrees. Without that command the wheel counts as set up four seconds after it was moved clearly.
++                if (!moved && (std::abs(turned - kFull / 2) > kFull / 8 || (now >> 16 & 255) > 128 || now >> 24 > 128))
++                    moved = frame;
++                if (!settled && moved && frame - moved >= 4000)
++                    settled = true;
++                n = std::min(n, pro() ? 8u : 7u);
+                 std::memcpy(data, bytes.data(), n);
+                 if (frame - blockedAt >= 10000 && !ready.load()) {
+                     mixer = {};
+@@ -132,6 +180,10 @@
+                 }
+             }
+         } else if (ep == 2 && dir == 1 && (n == 7 || n == 8)) {
++            if (data[0] == 0xf8 && data[1] == 3)
++                settled = true;
++            if (data[0] == 0xf8 && (data[1] == 2 || data[1] == 3))
++                std::fprintf(stderr, "[wheel-usb] the game asks for %d degrees\n", data[1] == 3 ? 900 : 200);
+             // WRC sends seven command bytes in an eight-byte interrupt transfer.
+             // A new stop-all sequence can precede another motor sweep.
+             if (data[0] == 0xf3) {
+@@ -193,10 +245,11 @@
+         ++frame;
+         const U base = r[6];
+         put(base + 128, frame & 65535);
+-        if (frame == 100 && !port) {
++        if (frame >= plug_in && !(port & 1) && enabled()) {
++            slot = root_port();
+             port = 0x10101;
+             r[3] |= 64;
+-            std::fprintf(stderr, "[wheel-usb] Driving Force connected, physical output off\n");
++            std::fprintf(stderr, "[wheel-usb] Driving Force%s connected%s\n", pro() ? " Pro" : "", gain() < 0 ? ", physical output off" : "");
+         }
+         if (port & 2) {
+             if (r[1] & 16)
+@@ -213,7 +266,9 @@
+             r[3] |= 2;
+         }
+         r[14] = frame;
+-        r[21] = port;
++        r[21 + slot] = port;
++        r[22 - slot] = 0;
++        r[23] = model() | (settled ? 2 : 1) << 8;  // no register of the chip: which wheel a saved state had, and whether the game had set it up
+         r[12] = done;
+         if (r[4] & 4)
+             r[3] |= 4;
+diff --git a/tests/usb_wheel.cpp b/tests/usb_wheel.cpp
+new file mode 100644
+--- /dev/null
++++ b/tests/usb_wheel.cpp
+@@ -0,0 +1,157 @@
++// The emulated USB wheel (runtime/src/iop/wheel_usb.hpp) as a driver sees it: which wheel, on which socket, its report, and what happens to it when a
++// saved state is loaded that had none or another one. The settings are read once, so the test starts itself again for each of them.
++#include <cstdio>
++#include <cstdlib>
++#include <string>
++#include <vector>
++
++#include "wheel_usb.hpp"
++
++namespace {
++namespace usb = ps2::wheel_usb;
++int g_checks = 0, g_failed = 0;
++void check(bool ok, const char *what) {
++    ++g_checks, g_failed += !ok;
++    std::printf("  [%s] %s\n", ok ? "ok" : "FAIL", what);
++}
++
++struct Bus {
++    std::vector<unsigned char> ram = std::vector<unsigned char>(0x20000);
++    std::uint32_t r[24] = {};
++    usb::Controller c{r, ram.data(), 0x20000};
++    std::uint64_t now = 0;
++    static constexpr unsigned kHcca = 0x1000, kEd = 0x2000, kTd = 0x3000, kData = 0x4000;
++    Bus() { r[1] = 128 | 4 | 16, r[6] = kHcca, r[4] = 0x80000000u | 64 | 2; }
++    void run(int frames) {
++        while (frames--) c.tick(now += 36864);
++    }
++    void enable(int port) { c.write(21 + port, 16); }
++    void word(unsigned a, unsigned v) { std::memcpy(&ram[a], &v, 4); }
++    std::vector<unsigned char> transfer(unsigned ep, unsigned dir, const std::vector<unsigned char> &out, unsigned n) {  // one transfer: dir 0 setup, 1 out, 2 in
++        std::fill(ram.begin() + kData, ram.begin() + kData + 64, 0);
++        std::copy(out.begin(), out.end(), ram.begin() + kData);
++        word(kEd, ep << 7 | (dir ? dir << 11 : 0)), word(kEd + 4, kTd + 32), word(kEd + 8, kTd), word(kEd + 12, 0);
++        word(kTd, dir << 19), word(kTd + 4, kData), word(kTd + 8, kTd + 32), word(kTd + 12, kData + n - 1);
++        for (int i = 0; i < 32; ++i) word(kHcca + 4 * i, ep ? kEd : 0);
++        r[8] = ep ? 0 : kEd;
++        run(1);
++        for (int i = 0; i < 32; ++i) word(kHcca + 4 * i, 0);
++        r[8] = 0;
++        return {ram.begin() + kData, ram.begin() + kData + n};
++    }
++    int product() {
++        transfer(0, 0, {0x80, 6, 0, 1, 0, 0, 18, 0}, 8);
++        const auto d = transfer(0, 2, {}, 18);
++        return d[10] | d[11] << 8;
++    }
++};
++
++int check_wheel(bool pro, int port) {
++    Bus b;
++    b.run(99);
++    check(!(b.c.read(21 + port) & 1), "nothing is plugged in at first");
++    b.run(2);
++    check((b.c.read(21 + port) & 1) && !(b.c.read(22 - port) & 1), "then the wheel is there, on its own socket alone");
++    b.enable(port);
++    check(b.product() == (pro ? 0xC298 : 0xC294), "it says which wheel it is");
++    const auto steering = [&](const std::vector<unsigned char> &d) { return pro ? (d[0] | (d[1] & 63) << 8) : (d[0] | (d[1] & 3) << 8) << 4; };
++    usb::input = usb::axes(usb::kFull, 255, 0);
++    auto d = b.transfer(1, 2, {}, 8);
++    check(std::abs(steering(d) - usb::kFull / 2) < 16 && d[5] == 255 && d[6] == 255, "the first reports show it at rest");
++    b.run(1000), d = b.transfer(1, 2, {}, 8);
++    const int first = steering(d);
++    check(first > 9000 && first < 12000, "a jump of the steering comes in steps");
++    b.transfer(1, 2, {}, 8), d = b.transfer(1, 2, {}, 8);
++    check(steering(d) >= usb::kFull - 15 && d[5] == 0 && d[6] == 255, "after 30 ms full lock, accelerator pressed, brake not");
++    usb::input = usb::axes(0, 0, 128);
++    for (int i = 0; i < 6; ++i) d = b.transfer(1, 2, {}, 8);
++    check(steering(d) == 0 && d[5] == 255 && d[6] == 127, "other way, half the brake");
++    if (pro) check((d[7] & 1) && (d[3] >> 4) == 8 && !(d[1] & 0xC0) && !d[2] && !(d[3] & 15), "no button, hat at rest, pedals there");
++    else check((d[1] >> 2) == 0 && d[2] == 0, "no button");
++
++    check(!usb::settled, "at first the game is still setting it up");
++    if (pro) {
++        b.transfer(2, 1, {0xf8, 2, 0, 0, 0, 0, 0}, 7);
++        check(!usb::settled, "200 degrees is not the end of that");
++        b.transfer(2, 1, {0xf8, 3, 0, 0, 0, 0, 0}, 7);
++    } else {
++        b.run(2000), b.transfer(1, 2, {}, 8);
++        check(!usb::settled, "nor are two seconds");
++        b.run(2000), b.transfer(1, 2, {}, 8);
++    }
++    check(usb::settled, "then it counts");
++
++    // a state without a wheel, as every older quick save
++    Bus old;
++    old.r[14] = 5000;
++    old.c.restore();
++    old.run(2);
++    check((old.c.read(21 + port) & 1) && !usb::settled, "a saved state without a wheel: it is plugged in, and the pad steers until the game knows it");
++    // the same wheel
++    Bus same;
++    std::memcpy(same.r, b.r, sizeof(same.r));
++    same.c.restore();
++    same.run(2);
++    check((same.c.read(21 + port) & 3) == 3 && usb::settled, "a saved state with this wheel goes on at once");
++    // another model, and the other socket
++    for (int k = 0; k < 2; ++k) {
++        Bus other;
++        std::memcpy(other.r, b.r, sizeof(other.r));
++        if (k) std::swap(other.r[21], other.r[22]);
++        else other.r[23] = pro ? 1 : 2;
++        other.c.restore();
++        other.run(2);
++        check(!(other.c.read(21) & 1) && !(other.c.read(22) & 1) && (other.r[3] & 64), k ? "it was on the other socket: pulled out" : "it was another model: pulled out");
++        for (int i = 21; i < 23; ++i) other.c.write(i, 0x1f0000);
++        other.run(520);
++        check((other.c.read(21 + port) & 1) && !(other.c.read(22 - port) & 1), "and the right one plugged in");
++    }
++    return g_failed;
++}
++
++int check_none() {
++    for (int port = 0; port < 2; ++port) {
++        Bus b;
++        b.r[14] = 3000, b.r[21 + port] = 0x103, b.r[23] = 2;
++        b.c.restore();
++        b.run(3);
++        check(b.c.on() && !(b.c.read(21 + port) & 1) && (b.c.read(21 + port) & 0x10000) && (b.r[3] & 64), "a saved state with a wheel, this start has none: pulled out");
++        b.c.write(21 + port, 0x10000);
++        b.run(2000);
++        check(!(b.c.read(21) & 1) && !(b.c.read(22) & 1), "and it stays out");
++    }
++    Bus n;
++    n.c.restore();
++    check(!n.c.on(), "without a wheel in both nothing is emulated");
++    return g_failed;
++}
++}  // namespace
++
++int main(int argc, char **argv) {
++    if (argc > 1) {
++        const std::string what = argv[1];
++        const int bad = what == "none" ? check_none() : check_wheel(what[0] == 'p', what[1] - '1');
++        std::printf("USB wheel, %s: %d checks, %d failed\n", argv[1], g_checks, bad);
++        return bad != 0;
++    }
++    int bad = 0;
++    const auto set = [](const char *name, const char *value) {
++#ifdef _WIN32
++        _putenv_s(name, value);
++#else
++        setenv(name, value, 1);
++#endif
++    };
++    for (const char *what : {"p1", "p2", "f1", "f2", "none"}) {
++        const bool none = std::string(what) == "none";
++        set("PS2_WHEEL_FFB", "off"), set("PS2_PAD_PROFILE", none ? "classic" : "wheel"), set("PS2_WHEEL_USB", what[0] == 'p' ? "pro" : "force"), set("PS2_WHEEL_USB_PORT", what[1] == '2' ? "2" : "1");
++        std::fflush(stdout);
++#ifdef _WIN32
++        bad += std::system(("\"\"" + std::string(argv[0]) + "\" " + what + "\"").c_str()) != 0;
++#else
++        bad += std::system(("\"" + std::string(argv[0]) + "\" " + what).c_str()) != 0;
++#endif
++    }
++    std::printf("USB wheel test: %s\n", bad ? "FAILED" : "all passed");
++    return bad != 0;
++}

@@ -413,7 +413,7 @@ def play(args, slot, info, image, compiler):
     data = args.data_dir
     (data / "logs").mkdir(parents=True, exist_ok=True)
     env = environment(slot, compiler, args.api)
-    env.update(PS2_KEYS=str(data / "keys.ini"), PS2_PAD_LIST=str(PAD_LIST), **controls.environment(args.controls, info["program"]))
+    env.update(PS2_KEYS=str(data / "keys.ini"), PS2_PAD_LIST=str(PAD_LIST), **controls.environment(args.controls, info["program"]), **controls.usb_wheel(args.controls, args.wheel_type))
     if getattr(args, "start", None):
         env["PS2_START_SETTINGS"] = start_settings.describe(args, info["program"] in rate.SWITCH)
     if args.size:
@@ -461,6 +461,7 @@ def main():
     p.add_argument("--api", choices=("auto", "vulkan", "dx12", "software"), help="without this and the next two: the choice in the F1 menu, at first auto")
     p.add_argument("--presentation", choices=("standard", "sdl"))
     p.add_argument("--controls", choices=("classic", "racing-triggers", "wheel"))
+    p.add_argument("--wheel-type", choices=controls.WHEEL_TYPES, help="with --controls wheel: which wheel the game sees; pro turns up to 900 degrees")
     p.add_argument("--scale", choices=("auto", "1", "2", "3", "4", "low-spec"), help="default: the choice in the F1 menu")
     p.add_argument("--size", metavar="WIDTHxHEIGHT")
     p.add_argument("--fullscreen", action="store_true")

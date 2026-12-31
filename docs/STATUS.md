@@ -1273,3 +1273,23 @@ switch between 4:3 and 16:9, and a value set from outside (`PS2_PICTURE_QUEUE`) 
 
 Tried in a window with a graphics card: size 960x720 to 1280x960, VSync, less input lag and the speed switched on in the menu, at once and in `keys.ini`. With less input lag on, single pauses of the screen were still made up for (6 in a run, none
 without a pause). Not tried: Windows, macOS, and how the shorter delay feels.
+
+## 2026-12-31 · The game's own steering wheel
+
+A player found that the front wheels do not reach full lock at speed. With the wheel layout the wheel was the left stick of a controller, and the game lets a stick build up over two thirds of a second and turns the front wheels less the
+faster the car is. The disc's driver knows four Logitech wheels. `patches/usb-wheel.patch` emulates two of them: Driving Force and Driving Force Pro. With the Pro the game asks for 900 degrees and leaves its limit out (at 0x10B084
+in SLUS_209.67). The angle of the front wheels at full lock, read from the game's memory in a race on the US disc:
+
+| speed | Driving Force Pro | Driving Force |
+| --- | --- | --- |
+| standstill | 33.0 degrees | 33.0 |
+| 27 mph | 33.0 | 16.8 |
+| 50 mph | 33.0 | 13.3 |
+| 80 mph | 33.0 | 7.5 |
+
+The wheel layout now uses the Pro; "Wheel turns" under F1, Settings for the next start, or `--wheel-type` chooses the Driving Force or the stick as before. Steering and pedals go to that wheel while the player drives, the buttons stay with
+the controller: gear up, gear down, handbrake, clutch, view, driving display and pause were seen in the game that way. The game begins to set the wheel up when it is moved for the first time and needs three seconds; until then the
+controller's way works beside it. After a quick save from an earlier version, with the accelerator held and the wheel turned all the time, not one picture was without them, with both wheels. A quick save made with the wheel can be loaded with a controller. On the European disc the game asks for 900 degrees too, and its display showed the
+front wheels turned far at 88 km/h.
+
+`ps2usbwheeltest` checks both wheels, both sockets and the changes between quick saves without a disc. Not tried: a real wheel, a race for two players with one, and the game's own menu for wheels. Force feedback stays off.

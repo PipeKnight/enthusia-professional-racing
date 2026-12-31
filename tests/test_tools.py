@@ -133,7 +133,7 @@ class Input(unittest.TestCase):
             slot = Path(temp)
             (slot / "game").mkdir()
             (slot / "game/SLES_531.25").write_bytes(b"made up")
-            args = argparse.Namespace(data_dir=slot / "data", api="auto", controls="classic", size=None, presentation="standard", vsync=None,
+            args = argparse.Namespace(data_dir=slot / "data", api="auto", controls="classic", wheel_type=None, size=None, presentation="standard", vsync=None,
                                       scale=None, fullscreen=False, widescreen=False, refresh="disc", no_card=True, frames=None)
             game = [sys.executable, "-I", "-c", "print('the game runs')"]
 
@@ -201,6 +201,8 @@ class Player(unittest.TestCase):
             self.assertEqual([line[2] for line in lines[:8]], ["15", "16", "10", "9", "12", "11", "13", "14"])
             self.assertTrue(all(len(line) == 4 and len(line[1]) <= 21 and line[3] in ("", "menu") for line in lines[8:]))
         self.assertNotIn("PS2_WHEEL_ACTIONS", controls.environment("racing-triggers", "SLUS_209.67"))
+        self.assertEqual(controls.usb_wheel("wheel", "pro"), {"PS2_WHEEL_USB": "pro", "PS2_WHEEL_USB_PORT": "2"})
+        self.assertEqual([controls.usb_wheel("wheel", "stick"), controls.usb_wheel("classic", "pro"), controls.usb_wheel("racing-triggers", "force")], [{}, {}, {}])
 
     def test_icons_are_whole_and_alike(self):
         import icons
@@ -303,7 +305,7 @@ class Player(unittest.TestCase):
 
     def test_choices_of_the_menu_count_at_the_next_start_unless_an_option_is_given(self):
         import start_settings
-        options = dict.fromkeys(("controls", "refresh", "scale", "api", "presentation")) | {"fullscreen": False}
+        options = dict.fromkeys(("controls", "wheel_type", "refresh", "scale", "api", "presentation")) | {"fullscreen": False}
         with tempfile.TemporaryDirectory() as temp:
             def started(text, **given):
                 (Path(temp) / "keys.ini").write_bytes(text)
@@ -337,7 +339,7 @@ class Player(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             data = Path(temp)
             for refresh, video, quick in (("disc", "--pal", data), ("60", "--ntsc", data / "quick saves 60 Hz")):
-                args = argparse.Namespace(data_dir=data, api="auto", controls="classic", size=None, presentation="standard", vsync=None, scale=None, widescreen=False,
+                args = argparse.Namespace(data_dir=data, api="auto", controls="classic", wheel_type=None, size=None, presentation="standard", vsync=None, scale=None, widescreen=False,
                                           refresh=refresh, fullscreen=False, no_card=True, frames=None)
                 with mock.patch.object(desktop.subprocess, "run", return_value=mock.Mock(returncode=0)) as run, mock.patch.object(desktop, "environment", return_value={}), \
                         contextlib.redirect_stdout(io.StringIO()):
