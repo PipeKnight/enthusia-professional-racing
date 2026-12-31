@@ -65,7 +65,9 @@ logs are kept in the data folder: `%LOCALAPPDATA%\EnthusiaRecomp`, `~/.local/sha
 - `--controls racing-triggers`, or Racing triggers in RecompLauncher, puts accelerator and brake on the triggers, over their whole way. From 1.0.3 they follow the game's own OPTION, KEY CONFIG,
   and turn pages in the menus as L2 and R2. While you drive, A shifts up and X down, LB is the clutch, RB the handbrake, B the driving display and Y the view. **To change gears with B and X**, give GAS to R2, BRAKE to L2, SHIFT UP to Circle and SHIFT DOWN to Square there, then choose SAVE in the same menu.
   All six buttons are free for the other actions then.
-- `--controls wheel` is for a steering wheel. **Calibrate it** with F6 or F1, Calibrate the wheel; the steps stand over the picture (from 1.0.3; before, only in the window's title).
+- `--controls wheel` is for a steering wheel. **Set it up** with F6, or F1, Steering wheel (from 1.0.3): the page lists every action of the game and asks for one after the other, or for a single line. Enter asks,
+  Space skips, Delete empties a line. A third pedal works as the clutch. Before 1.0.3 the steps stood only in the window's title and left out the gears.
+- **Display settings** (F1, from 1.0.3): window size, VSync, less input lag, speed in the title. They count at once and are remembered.
 - `--help` lists every option.
 
 ## Developing

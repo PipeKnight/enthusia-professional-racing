@@ -16,6 +16,17 @@ STICK_CURVE = "34,2"
 # With the racing triggers these two follow the menu, and in menus the triggers are L2 and R2.
 PEDALS = {"SLUS_209.67": "377D8C,377D90,FC", "SLES_531.25": "381B8C,381B90,FC"}
 
+# What a wheel's buttons can do here, one line each on the page Steering wheel of the F1 menu: name in wheel.ini, text, the usual button, and which word of
+# the KEY CONFIG table says another one while the player drives. Without a word: always this button. "menu": only while nobody drives.
+WHEEL = (("gas", "Accelerator", 15, 0), ("brake", "Brake", 16, 1), ("gear_up", "Gear up", 10, 2), ("gear_down", "Gear down", 9, 3), ("handbrake", "Handbrake", 12, 4),
+         ("clutch", "Clutch", 11, 5), ("view", "View, menus: back", 13, 6), ("display", "Driving display", 14, 7), ("pause", "Pause", 4, None), ("choose", "Menus: choose", 15, "menu"),
+         ("up", "Menus: up", 5, "menu"), ("down", "Menus: down", 7, "menu"), ("menu_left", "Menus: left", 8, "menu"), ("menu_right", "Menus: right", 6, "menu"))
+
+
+def wheel_actions(program):
+    table = int(PEDALS[program].split(",")[0], 16)
+    return ";".join(f"{word}|{text}|{button}|" + (f"{table + 4 * place:X}" if isinstance(place, int) else place or "") for word, text, button, place in WHEEL)
+
 
 def environment(profile, program=None):
     """Runner settings for a layout: classic, racing-triggers or wheel."""
@@ -25,5 +36,7 @@ def environment(profile, program=None):
         env["PS2_PAD_PEDAL_RANGE"] = PEDAL_RANGE
     if profile == "racing-triggers" and program in PEDALS:
         env["PS2_PAD_PEDALS"] = PEDALS[program]
+    if profile == "wheel" and program in PEDALS:
+        env["PS2_WHEEL_ACTIONS"] = wheel_actions(program)
     env["PS2_PAD_WHEEL_CURVE" if profile == "wheel" else "PS2_PAD_STICK_CURVE"] = STICK_CURVE
     return env

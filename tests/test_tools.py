@@ -192,6 +192,16 @@ class Player(unittest.TestCase):
             self.assertNotIn("PS2_PAD_PEDALS", controls.environment("classic", program))
         self.assertNotIn("PS2_PAD_PEDALS", controls.environment("racing-triggers", "ABCD_123.45"))
 
+    def test_wheel_actions(self):
+        import controls
+        for program, first in (("SLUS_209.67", 0x377D8C), ("SLES_531.25", 0x381B8C)):
+            lines = [line.split("|") for line in controls.environment("wheel", program)["PS2_WHEEL_ACTIONS"].split(";")]
+            self.assertEqual(len({line[0] for line in lines}), len(lines))
+            self.assertEqual([line[3] for line in lines[:8]], [f"{first + 4 * i:X}" for i in range(8)])  # the order of the game's KEY CONFIG table
+            self.assertEqual([line[2] for line in lines[:8]], ["15", "16", "10", "9", "12", "11", "13", "14"])
+            self.assertTrue(all(len(line) == 4 and len(line[1]) <= 21 and line[3] in ("", "menu") for line in lines[8:]))
+        self.assertNotIn("PS2_WHEEL_ACTIONS", controls.environment("racing-triggers", "SLUS_209.67"))
+
     def test_icons_are_whole_and_alike(self):
         import icons
         png, ico, icns = ((ROOT / f"packaging/icon.{kind}").read_bytes() for kind in ("png", "ico", "icns"))

@@ -136,3 +136,6 @@ late-screen.patch
 catch-up.patch
 start-settings.patch
 free-buttons.patch
+f1-display-settings.patch
+wheel-page.patch
+full-picture.patch

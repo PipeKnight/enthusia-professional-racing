@@ -91,14 +91,15 @@ def main():
             print(f"Package: {name}: exit {code}", *(seen if extra else [line for line in seen if "adapter" in line or " on " in line or "software renderer" in line]), sep="\n  ")
             if not extra and (code or "[peek] 00101000: 00005AA5" not in text):
                 raise SystemExit(f"{name}: exit {code}\n{text[-4000:]}")
-        tests = ("ps2fieldmotiontest", "ps2startsdltest", "ps2frameclocktest", "ps2uploadtest", "ps2feeltest", "ps2latescreentest", "ps2catchuptest", "ps2startsettingstest")
+        tests = ("ps2fieldmotiontest", "ps2startsdltest", "ps2frameclocktest", "ps2uploadtest", "ps2feeltest", "ps2latescreentest", "ps2catchuptest", "ps2startsettingstest", "ps2displaysettingstest", "ps2fullpicturetest")
         subprocess.run(["cmake", "--build", work / "build", "-j", str(args.jobs), "--target", "ps2padtest", *tests], check=True)
         for test in tests:
-            subprocess.run([work / ("build/" + test + desktop.EXE)], cwd=work, check=True, timeout=120)
+            subprocess.run([work / ("build/" + test + desktop.EXE)], cwd=work, check=True, timeout=120, env=dict(os.environ, PS2_FULL_PICTURE="1"))
         listed = support / "third_party/gamecontrollerdb/gamecontrollerdb.txt"  # every 8BitDo entry of the list
         # Each layout as it is, then this game's own settings. The wheel test expects plain pedals; the pedal ranges have their own test.
         for layout, extra in (("classic", {}), ("racing-triggers", {}), ("wheel", {}),
                               ("racing-triggers", {"PS2_PAD_PEDAL_RANGE": controls.PEDAL_RANGE}), ("wheel", {"PS2_PAD_WHEEL_CURVE": controls.STICK_CURVE}),
+                              *(("wheel", {"PS2_WHEEL_ACTIONS": controls.wheel_actions(program)}) for program in controls.PEDALS),
                               ("classic", {"PS2_PAD_STICK_CURVE": controls.STICK_CURVE}),
                               *(("racing-triggers", {"PS2_PAD_PEDAL_RANGE": controls.PEDAL_RANGE, "PS2_PAD_PEDALS": places}) for places in ("menus", *controls.PEDALS.values())),
                               ("classic", {"PS2_PAD_LIST": str(listed), "PS2_PAD_LIST_PLATFORM": "Windows"})):
@@ -106,7 +107,7 @@ def main():
                                   text=True, errors="replace", env=dict(env, PS2_PAD_PROFILE=layout, **extra))
             if test.returncode:
                 raise SystemExit(f"Controller test, {layout} {extra}: exit {test.returncode}\n{test.stdout[-3000:]}")
-        print("Package: controller tests passed for the classic, racing trigger and wheel layouts, this game's pedal ranges, the triggers in menus and races, its wheel curve, the left stick setting and the list of controllers")
+        print("Package: controller tests passed for the classic, racing trigger and wheel layouts, this game's pedal ranges, the triggers in menus and races, its wheel curve and actions, the left stick setting and the list of controllers")
 
 
 if __name__ == "__main__":

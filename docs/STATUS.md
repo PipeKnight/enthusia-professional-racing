@@ -1240,3 +1240,36 @@ not be changed. `patches/free-buttons.patch`: while driving, the button that a t
 `ps2padtest` presses all eight for eight different assignments of the pedals, for both players and with the places of both discs: each button of the console is reached exactly once. In a race on the US disc a virtual
 controller pressed the triggers, A, X, LB and RB, and the game stored accelerator, brake, gear up, gear down, clutch and handbrake. With GAS on R2 and BRAKE on L2 everything is as before. Not tried: a real controller, and
 A and X as gears in a race on the European disc.
+
+## 2026-12-31 · The whole picture instead of the fields
+
+A player asked whether the interlaced picture can be avoided. What the game does, on both discs: it draws 640x448, and at the start of the next picture shrinks that with 280 textured rectangles in two passes (the second at
+half strength, one line lower) into a buffer of 224 lines, 256 at 50 Hz, one line further down in every second field. The display reads that buffer. So half of the lines and some sharpness were lost before our window saw them.
+
+`patches/full-picture.patch` (`PS2_FULL_PICTURE=1`, set by the start program) recognises this step by its shape and not by the game: rectangles one to one across, up to two to one down, one colour, from a picture nobody has
+changed since, and a display that then reads the target. It keeps the picture from before and shows it with the same brightness. Where anything does not fit, everything is as before.
+
+| line-to-line detail, before and after | |
+| --- | --- |
+| race, US disc, 1x / 3x | 3.45 to 5.63 / 4.15 to 5.62 |
+| options menu, US disc, 1x / 3x | 6.45 to 9.26 / 8.15 to 9.27 |
+| race, European disc, 50 Hz, 1x / 3x | 1.91 to 2.58 / 2.12 to 2.60 |
+
+The picture belongs to the same moment as the newest field, so nothing comes later. `ps2fullpicturetest` checks 25 cases without a disc. With a graphics card it was seen in a window at 1x and 3x and after a quick save and load.
+It costs next to nothing: with a graphics card at 1x and two processor cores, three runs each took 19.7 to 22.9 ms of processor time for a picture without it and 19.9 to 20.7 ms with it.
+PCSX2's no-interlacing patch for this game was read as a finding (where the picture lies); its code is not used.
+
+## 2026-12-31 · The page "Steering wheel"
+
+`patches/wheel-page.patch`. The old steps asked for buttons of the PS2 controller by name, only in the window's title in released versions, and left out L2, R2, Triangle, Square and the D-pad, so gears could not be changed. The
+page has a line for each of the game's actions (`PS2_WHEEL_ACTIONS`, made in `tools/controls.py`). While driving, the buttons follow the game's KEY CONFIG. `ps2padtest` runs through it with a virtual wheel, for the names of both
+discs and for the general list. In the real window a virtual wheel was asked for all 16 lines, one line was bound again and emptied after a restart in full screen, and the car was driven with it in a race on the US disc.
+Not tried: a real wheel, the page in a race on the European disc.
+
+## 2026-12-31 · Display settings
+
+`patches/f1-display-settings.patch`, by the Battle Gear 3 project of the same author: window size, VSync, less input lag and the speed in the title, kept in `keys.ini`. Two changes here: a window size chosen in the menu follows the
+switch between 4:3 and 16:9, and a value set from outside (`PS2_PICTURE_QUEUE`) wins over the file also at the start.
+
+Tried in a window with a graphics card: size 960x720 to 1280x960, VSync, less input lag and the speed switched on in the menu, at once and in `keys.ini`. With less input lag on, single pauses of the screen were still made up for (6 in a run, none
+without a pause). Not tried: Windows, macOS, and how the shorter delay feels.

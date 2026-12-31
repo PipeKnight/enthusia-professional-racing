@@ -1,0 +1,694 @@
+The whole picture instead of the field that a game shrinks it into (PS2_FULL_PICTURE=1)
+
+By PipeKnight, after a player's report of an interlaced picture in Enthusia Professional Racing. The game draws 448 lines and then shrinks them into 224
+for the TV, so half of the height was lost in the window at every inner resolution. The step is recognised by what it does, the finished picture is kept at that
+moment and shown until the next. Everything else is shown as before. Off without the setting. runtime/src/gs/full_picture.hpp describes it. The no-interlacing
+patch of the PCSX2 project for this game showed where to look; no code comes from it.
+
+Needs field-lines.patch and field-motion.patch.
+Test: cmake --build build --target ps2fullpicturetest, then PS2_FULL_PICTURE=1 build/ps2fullpicturetest. No disc and no graphics card needed.
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -246,6 +246,13 @@
+     add_executable(ps2latescreentest EXCLUDE_FROM_ALL tests/late_screen.cpp)
+     target_include_directories(ps2latescreentest PRIVATE runtime/include)
+     target_link_libraries(ps2latescreentest PRIVATE Threads::Threads)
++    # the whole picture instead of its shrunken field (PS2_FULL_PICTURE, no game data): cmake --build build --target ps2fullpicturetest
++    add_executable(ps2fullpicturetest EXCLUDE_FROM_ALL tests/full_picture.cpp)
++    target_include_directories(ps2fullpicturetest PRIVATE runtime/src)
++    target_link_libraries(ps2fullpicturetest PRIVATE ps2runtime)
++    if(WIN32)
++        target_link_libraries(ps2fullpicturetest PRIVATE synchronization)
++    endif()
+     add_executable(ps2displaylinestest EXCLUDE_FROM_ALL tests/display_lines.cpp)
+     target_include_directories(ps2displaylinestest PRIVATE runtime/src)
+     target_link_libraries(ps2displaylinestest PRIVATE ps2runtime)
+diff --git a/runtime/src/gs/full_picture.hpp b/runtime/src/gs/full_picture.hpp
+new file mode 100644
+--- /dev/null
++++ b/runtime/src/gs/full_picture.hpp
+@@ -0,0 +1,123 @@
++// PS2_FULL_PICTURE=1: some games draw a whole picture, 448 lines, and then shrink it into a buffer of 224 lines (256 at 50 Hz), one field for the TV. Every line of
++// the field mixes neighbouring lines of the picture, so on a screen that shows all lines half of the height is lost, at every inner resolution.
++// With the setting the window shows the whole picture instead.
++//
++// The step is recognised by what it does, so no game has to be named: sprites fill the field buffer from another buffer, one to one across and up to
++// two to one down, with one colour. When the last piece is in, the picture they were made from is still whole and is kept. It takes the place of the field
++// buffer until something else is drawn or written there, until the display changes, or until the next one comes. Whatever does not fit leaves everything
++// as it was: menus and films that are drawn as fields, games with other sizes, half a copy. More passes over the same picture (a filter) are allowed.
++// The colour of the pieces is kept as well: Enthusia makes the picture 6 % brighter in this step.
++//
++// To see whether a game does it, run some pictures of a saved state with PS2_FULL_PICTURE=1 and look for the line "[gs] full picture:".
++#pragma once
++
++#include <algorithm>
++#include <cmath>
++#include <cstdint>
++#include <cstdlib>
++#include <cstring>
++
++#include "gs.hpp"
++
++namespace ps2::gs {
++
++class FullPicture {
++public:
++    struct Source {
++        std::uint32_t fbp = 0, fbw = 0, psm = 0, width = 0, height = 0, gain = 0;
++    };
++    enum class Found { nothing, whole, gone };  // gone: the field buffer now holds something else
++
++    static bool on() {
++        static const char *value = std::getenv("PS2_FULL_PICTURE");
++        static const bool set = value && *value && std::strcmp(value, "0") != 0;
++        return set;
++    }
++
++    // What the display reads: the field buffer (block, width in 64 pixels) and the size of the picture. Two are remembered, for games that take turns.
++    void shown(bool fields, std::uint32_t fbp, std::uint32_t fbw, std::uint32_t width, std::uint32_t height) {
++        if (!fields || !fbw || height % 2) return void(fbw_ = 0);
++        if (fbp != target_[0]) target_[1] = target_[0], target_[0] = fbp;
++        if (fbw_ == 0) target_[1] = fbp;
++        fbw_ = fbw, width_ = width, height_ = height;
++    }
++
++    // Before a shape is drawn. `generation` changes with every register write that is not a vertex.
++    Found draw(const State &s, std::uint32_t generation) {
++        if (generation != seen_) seen_ = generation, look(s);
++        if (what_ == Drawing::elsewhere) [[likely]] return Found::nothing;
++        return what_ == Drawing::copy ? piece(s) : other();
++    }
++    // Something is written into the memory from block `at` on, by an upload or a copy.
++    Found write(std::uint32_t at) { return kept_ && at >= held_ && at < held_ + fbw_ * ((height_ / 2 + 31) / 32) * 32 ? other() : Found::nothing; }
++
++    void forget() { covered_ = 0, kept_ = false, seen_ = ~seen_, what_ = Drawing::elsewhere; }
++    std::uint32_t target() const { return held_; }
++    std::uint32_t shown_height() const { return held_height_; }  // of the display when the picture was made; the picture itself can have fewer lines
++    const Source &source() const { return source_; }
++
++private:
++    enum class Drawing { elsewhere, copy, over };
++
++    Found other() {
++        covered_ = 0;
++        if (!kept_) return Found::nothing;
++        kept_ = false;
++        return Found::gone;
++    }
++
++    void look(const State &s) {
++        what_ = Drawing::elsewhere;
++        if (!fbw_) return;
++        const std::uint64_t attr = s.prmodecont & 1u ? s.prim : (s.prim & 7u) | (s.prmode & ~7ull);
++        const Context &c = s.ctx[(attr >> 9) & 1u];
++        const std::uint32_t fbp = static_cast<std::uint32_t>(c.frame & 0x1FFu) * 32;
++        if (fbp != target_[0] && fbp != target_[1]) return;
++        what_ = Drawing::over;
++        const std::uint32_t tbp = static_cast<std::uint32_t>(c.tex0 & 0x3FFFu), tbw = static_cast<std::uint32_t>(c.tex0 >> 14) & 0x3Fu, psm = static_cast<std::uint32_t>(c.tex0 >> 20) & 0x3Fu;
++        const bool textured = (s.prim & 7u) == 6 && (attr & 0x10u) && (attr & 0x100u);                       // a sprite with its texture in pixels
++        const bool plain = !(attr & 0x20u) && !(c.test & 1u) && !(c.test & 0x4000u) && ((c.test >> 17) & 3u) == 1;  // no fog, no tests that leave pixels out
++        const bool same_width = ((c.frame >> 16) & 0x3Fu) == fbw_ && tbw == fbw_ && !(static_cast<std::uint32_t>(c.frame >> 32) & 0xFFFFFFu);
++        const bool colours = psm == 0x00 || psm == 0x01 || psm == 0x02 || psm == 0x0A;
++        const std::uint32_t tfx = static_cast<std::uint32_t>(c.tex0 >> 35) & 3u;
++        if (!textured || !plain || !same_width || !colours || tbp == fbp || tbp % 32 || tfx > 1) return;
++        what_ = Drawing::copy;
++        fbp_ = fbp, tbp_ = tbp, psm_ = psm, decal_ = tfx == 1;
++        ofx_ = static_cast<int>(c.xyoffset & 0xFFFFu), ofy_ = static_cast<int>(c.xyoffset >> 32 & 0xFFFFu);
++        const std::uint32_t alpha = static_cast<std::uint32_t>(c.alpha & 0xFFu);
++        blend_ = attr & 0x40u;
++        solid_ = alpha == 0x44 && !(c.tex0 >> 34 & 1u);  // (source - there) * alpha + there with the alpha of the shape: 0x80 covers all
++    }
++
++    Found piece(const State &s) {
++        const Vertex &a = s.queue[0], &b = s.queue[1];
++        const int x0 = static_cast<int>(a.x) - ofx_, x1 = static_cast<int>(b.x) - ofx_, y0 = static_cast<int>(a.y) - ofy_, y1 = static_cast<int>(b.y) - ofy_;
++        const int du = static_cast<int>(a.u) - x0;  // sixteenths of a pixel; half a pixel or a line aside is the filter
++        if (x1 <= x0 || y1 <= y0 || x0 < 0 || y0 < 0 || b.v <= a.v) return other();
++        // lines of the picture: 448 for 224 or 256 of the field
++        const std::uint32_t lines = static_cast<std::uint32_t>(std::lround(static_cast<double>(b.v - a.v) / (y1 - y0) * (height_ / 2)));
++        const double aside = a.v - static_cast<double>(y0) * lines / (height_ / 2);
++        const bool fits = std::abs(du) <= 16 && aside >= -16 && aside <= 48 && std::abs(static_cast<int>(b.u) - x1 - du) <= 8 && lines % 2 == 0 && lines * 4 >= height_ / 2 * 5 && lines <= height_;
++        if (!fits) return other();
++        if (blend_ && !(solid_ && b.a == 0x80)) return Found::nothing;  // a second pass over the same picture
++        const std::uint32_t gain = decal_ ? 0x808080u : b.r | static_cast<std::uint32_t>(b.g) << 8 | static_cast<std::uint32_t>(b.b) << 16;
++        const Source now{tbp_, fbw_, psm_, width_, lines, gain};
++        if ((x0 < 16 && y0 < 16) || fbp_ != fill_ || std::memcmp(&now, &filling_, sizeof now)) covered_ = 0, fill_ = fbp_, filling_ = now;
++        const auto first = [](int v) { return (v + 15) / 16; };
++        const int right = std::min(first(x1), static_cast<int>(width_)), bottom = std::min(first(y1), static_cast<int>(height_ / 2));
++        const std::uint32_t whole = width_ * (height_ / 2);
++        if (covered_ >= whole) return Found::nothing;
++        covered_ += static_cast<std::uint32_t>(std::max(right - first(x0), 0) * std::max(bottom - first(y0), 0));
++        if (covered_ < whole) return Found::nothing;
++        source_ = now, held_ = fbp_, held_height_ = height_, kept_ = true;
++        return Found::whole;
++    }
++
++    std::uint32_t target_[2] = {}, fbw_ = 0, width_ = 0, height_ = 0, seen_ = 0, fbp_ = 0, tbp_ = 0, psm_ = 0, covered_ = 0, fill_ = 0, held_ = 0, held_height_ = 0;
++    int ofx_ = 0, ofy_ = 0;
++    bool decal_ = false, blend_ = false, solid_ = false, kept_ = false;
++    Drawing what_ = Drawing::elsewhere;
++    Source filling_, source_;
++};
++
++}
+diff --git a/runtime/src/gs/gpu/gpu.cpp b/runtime/src/gs/gpu/gpu.cpp
+--- a/runtime/src/gs/gpu/gpu.cpp
++++ b/runtime/src/gs/gpu/gpu.cpp
+@@ -147,6 +147,15 @@
+ bool g_marked = false;  // the newest of them has the marks of PS2_FIELD_MOTION (gs.wgsl)
+ std::uint32_t field_slot(std::uint32_t field) { return field & (fields_held(g_scale) - 1); }
+ std::uint32_t field_base(std::uint32_t field) { return g_copy_words + field_slot(field) * g_field_words; }
++// PS2_FULL_PICTURE: the kept picture lies in the scratch buffer where the next field would go
++struct Full {
++    bool kept = false;
++    DisplaySource src;
++    std::uint32_t target = 0, height = 0, field = 0;
++} g_full;
++bool full_for(const DisplaySource &shown) {
++    return g_full.kept && shown.halved && !shown.overlay.active && !shown.dbx && !shown.dby && shown.fbp == g_full.target && shown.width == g_full.src.width && shown.height == g_full.height;
++}
+ // Blit::blend of blit.wgsl for the picture g_field: half a field line is one line of the full picture, g_scale rows
+ std::uint32_t blend_word(bool mix) {
+     const bool low = g_low_field[field_slot(g_field)], last_low = g_low_field[field_slot(g_field - 1)];
+@@ -6650,6 +6659,7 @@
+ }
+ 
+ void write_state(const std::vector<std::uint32_t> &vram, std::uint32_t scale, const std::vector<std::uint32_t> &clut) {
++    g_full.kept = false;
+     wait_idle();
+     ++g_picture_epoch;
+     if (stat::g_on) stat::state_loaded();
+@@ -7109,7 +7119,17 @@
+ std::uint32_t display_params(const DisplaySource &src, std::uint32_t scratch_at, bool marks = false) {
+     const DisplayOverlay &o = src.overlay;
+     return push_params({src.fbp, src.fbw, src.psm, src.dbx, src.dby, src.width, src.height, (src.halved ? 1u : 0u) | (marks ? 2u : 0u), scratch_at,
+-                        o.active ? 1u : 0u, o.fbp, o.fbw, o.psm, o.dbx, o.dby, static_cast<std::uint32_t>(o.x), static_cast<std::uint32_t>(o.y), o.width, o.height});
++                        o.active ? 1u : 0u, o.fbp, o.fbw, o.psm, o.dbx, o.dby, static_cast<std::uint32_t>(o.x), static_cast<std::uint32_t>(o.y), o.width, o.height, src.gain});
++}
++
++void drop_full() { g_full.kept = false; }
++
++void hold_full(const DisplaySource &full, std::uint32_t target, std::uint32_t shown_height) {
++    g_full.kept = false;
++    if (g_live || !g_scratch || static_cast<std::uint64_t>(full.width) * full.height * g_scale * g_scale > g_field_words) return;
++    flush_all();
++    push_display(full, field_base(g_field), display_params(full, field_base(g_field)));
++    g_full = {true, full, target, shown_height, g_field};
+ }
+ 
+ std::uint32_t scale() { return g_scale; }
+@@ -7267,6 +7287,7 @@
+     }
+ 
+     g_have_previous = false;
++    g_full.kept = false;
+     if (on_device || expand) {
+         copy_buffer(resolved, 0, expand ? g_scratch : g_vram, 0, kMemorySize);
+         if (expand) {
+@@ -7335,10 +7356,12 @@
+     std::memcpy(key, words, sizeof words);
+ }
+ 
+-bool present(const DisplaySource &src) {
++bool present(const DisplaySource &shown) {
+     if (!g_surface) return false;
+-    g_last_src = src;
++    g_last_src = shown;
+     apply_pending_scale();
++    const bool full = full_for(shown);
++    const DisplaySource &src = full ? g_full.src : shown;
+     static PresentLog log;
+     const double flush0 = log.flush, acquire0 = log.acquire, submit0 = log.submit, present0 = log.present;
+     if (log.on) log.mark = PresentLog::Clock::now();
+@@ -7355,7 +7378,7 @@
+         if (check_same) {
+             std::vector<std::uint32_t> pixels;
+             std::uint32_t w = 0, h = 0;
+-            display(src, pixels, w, h);
++            display(shown, pixels, w, h);
+             std::uint64_t hash = 1469598103934665603ull;
+             for (const std::uint32_t px : pixels) hash = (hash ^ px) * 1099511628211ull;
+             if (same) {
+@@ -7380,15 +7403,16 @@
+         ++g_same.shown;
+     }
+     log.skipped(false);
++    if (full) g_field = g_full.field;  // the same picture again when the game has made no other
++    else g_full.kept = false;          // its place is needed
+     const std::uint32_t current = field_base(g_field), previous = field_base(g_field - 1);
+     static const bool weave_off = std::getenv("PS2_NO_DEINTERLACE") != nullptr;
+     const auto look = ps2::video_options();
+     const bool blend = look != ps2::kClearMotion && src.halved && g_have_previous && g_last_width == src.width && g_last_height == src.height && !weave_off;
+     g_low_field[field_slot(g_field)] = src.low_field;
+     if (!g_have_previous || g_last_width != src.width || g_last_height != src.height) g_fields_known = 0;
+-    g_marked = fields_held(g_scale) == 4 && g_fields_known >= 2 && static_cast<std::uint64_t>(src.width) * src.height * g_scale * g_scale <= g_field_words;
+-    const std::uint32_t param = display_params(src, current, g_marked);
+-    push_display(src, current, param);
++    g_marked = !full && fields_held(g_scale) == 4 && g_fields_known >= 2 && static_cast<std::uint64_t>(src.width) * src.height * g_scale * g_scale <= g_field_words;
++    if (!full) push_display(src, current, display_params(src, current, g_marked));
+     const float sw = static_cast<float>(g_surface_width), sh = static_cast<float>(g_surface_height);
+     const float aspect = g_options.widescreen ? 16.0f / 9.0f : 4.0f / 3.0f;
+     const float vw = std::min(sw, sh * aspect), vh = vw / aspect;
+@@ -7399,7 +7423,7 @@
+     ++g_field;
+     ++g_fields_known;
+     g_have_previous = true;
+-    g_last_width = src.width;
++    g_last_width = full ? 0 : src.width;  // a field after it has nothing to be mixed with
+     g_last_height = src.height;
+     if (log.on) log.lap(log.flush);
+     if (std::uint32_t left = ps2::late_screen::g_leave_out.load(std::memory_order_relaxed); left) {
+@@ -7645,7 +7669,7 @@
+     WGPUBuffer buffer = nullptr;
+     std::uint64_t size = 0, order = 0;
+     std::uint32_t width = 0, height = 0;
+-    bool busy = false, ready = false, paired = false, low = false;
++    bool busy = false, ready = false, paired = false, low = false, full = false;
+ #ifdef _WIN32
+     WGPUSubmissionIndex submitted = 0;
+ #endif
+@@ -7653,10 +7677,12 @@
+ Copy g_copies[3];
+ std::uint64_t g_copy_order = 0;
+ 
+-bool display_async(const DisplaySource &src, std::vector<std::uint32_t> &rgba, std::uint32_t &width, std::uint32_t &height, bool &paired_rows, bool pairs, bool &low_field) {
++bool display_async(const DisplaySource &shown, std::vector<std::uint32_t> &rgba, std::uint32_t &width, std::uint32_t &height, bool &paired_rows, bool pairs, bool &low_field, bool &full) {
+     post::drain();
+-    g_last_src = src;
++    g_last_src = shown;
+     apply_pending_scale();
++    const bool held = full_for(shown);
++    const DisplaySource src = held ? g_full.src : shown;
+ #ifdef __EMSCRIPTEN__
+     wgpuInstanceProcessEvents(g_instance);
+ #else
+@@ -7717,8 +7743,7 @@
+     }
+     const auto draw_picture = [&]() {
+         flush_all();
+-        const std::uint32_t param = display_params(read, 0);
+-        push_display(src, 0, param, read.height);
++        if (!held) push_display(src, 0, display_params(read, 0), read.height);
+         submit();
+     };
+     const bool overlap = newest && g_scale >= 3 && post::enabled();
+@@ -7731,6 +7756,7 @@
+             // Slots can straddle a mode or scale switch. Use the submitted layout.
+             paired_rows = newest->paired;
+             low_field = newest->low;
++            full = newest->full;
+             std::memcpy(rgba.data(), mapped, bytes);
+             width = newest->width;
+             height = newest->height * (newest->paired ? 2 : 1);
+@@ -7761,7 +7787,7 @@
+             post::drain();
+         }
+         WGPUCommandEncoder enc = wgpuDeviceCreateCommandEncoder(g_device, nullptr);
+-        wgpuCommandEncoderCopyBufferToBuffer(enc, g_scratch, 0, slot->buffer, 0, bytes);
++        wgpuCommandEncoderCopyBufferToBuffer(enc, g_scratch, held ? field_base(g_full.field) * 4ull : 0, slot->buffer, 0, bytes);
+         WGPUCommandBuffer cmd = wgpuCommandEncoderFinish(enc, nullptr);
+ #ifdef _WIN32
+         if (g_limit_readback)
+@@ -7777,6 +7803,7 @@
+         slot->height = read.height * g_scale;
+         slot->paired = paired;
+         slot->low = src.low_field;
++        slot->full = held;
+         WGPUBufferMapCallbackInfo cb = WGPU_BUFFER_MAP_CALLBACK_INFO_INIT;
+         cb.mode = WGPUCallbackMode_AllowProcessEvents;
+         cb.callback = [](WGPUMapAsyncStatus status, WGPUStringView, void *copy, void *) {
+@@ -7790,17 +7817,18 @@
+     return newest != nullptr;
+ }
+ 
+-bool display(const DisplaySource &src, std::vector<std::uint32_t> &rgba, std::uint32_t &width, std::uint32_t &height) {
+-    g_last_src = src;
++bool display(const DisplaySource &shown, std::vector<std::uint32_t> &rgba, std::uint32_t &width, std::uint32_t &height) {
++    g_last_src = shown;
+     apply_pending_scale();
+     flush_all();
+-    const std::uint32_t param = display_params(src, 0);
+-    push_display(src, 0, param);
++    const bool full = full_for(shown);
++    const DisplaySource src = full ? g_full.src : shown;
++    if (!full) push_display(src, 0, display_params(src, 0));
+     submit();
+     width = src.width * g_scale;
+     height = src.height * g_scale;
+     rgba.resize(static_cast<std::size_t>(width) * height);
+-    read_back(g_scratch, rgba.size() * 4, rgba.data());
++    read_back(g_scratch, rgba.size() * 4, rgba.data(), full ? field_base(g_full.field) * 4ull : 0);
+     return true;
+ }
+ 
+diff --git a/runtime/src/gs/gpu/gpu.hpp b/runtime/src/gs/gpu/gpu.hpp
+--- a/runtime/src/gs/gpu/gpu.hpp
++++ b/runtime/src/gs/gpu/gpu.hpp
+@@ -15,6 +15,7 @@
+     bool halved;
+     DisplayOverlay overlay;
+     bool low_field = false;  // DisplayRegs::low_field
++    std::uint32_t gain = 0;  // full_picture.hpp: 0x80 in each of three bytes leaves the colours alone, 0 as well
+ };
+ 
+ struct SurfaceTarget {
+@@ -60,11 +61,15 @@
+ void read_state(std::vector<std::uint32_t> &vram, std::uint32_t &scale, std::vector<std::uint32_t> &clut);
+ void write_state(const std::vector<std::uint32_t> &vram, std::uint32_t scale, const std::vector<std::uint32_t> &clut);
+ bool display(const DisplaySource &src, std::vector<std::uint32_t> &rgba, std::uint32_t &width, std::uint32_t &height);
+-bool display_async(const DisplaySource &src, std::vector<std::uint32_t> &rgba, std::uint32_t &width, std::uint32_t &height, bool &paired_rows, bool pairs, bool &low_field);
++bool display_async(const DisplaySource &src, std::vector<std::uint32_t> &rgba, std::uint32_t &width, std::uint32_t &height, bool &paired_rows, bool pairs, bool &low_field, bool &full);
+ bool attach_surface(const SurfaceTarget &target);
+ void resize_surface(std::uint32_t width, std::uint32_t height);
+ bool has_surface();
+ bool present(const DisplaySource &src);
++// PS2_FULL_PICTURE (full_picture.hpp): keep `full`, the finished picture that the game has just shrunk into the field buffer `target`. It is shown in
++// place of that buffer until drop_full() or a change of the display. `shown_height`: what the display asks for, which can be more lines.
++void hold_full(const DisplaySource &full, std::uint32_t target, std::uint32_t shown_height);
++void drop_full();
+ std::uint32_t scale();
+ void set_scale(std::uint32_t s);
+ double busy_ms();
+diff --git a/runtime/src/gs/gpu/gs.wgsl b/runtime/src/gs/gpu/gs.wgsl
+--- a/runtime/src/gs/gpu/gs.wgsl
++++ b/runtime/src/gs/gpu/gs.wgsl
+@@ -561,6 +561,10 @@
+     if (psm == PSMCT16 || psm == PSMCT16S) {
+         c = ((c & 0x1Fu) << 3u) | ((c & 0x3E0u) << 6u) | ((c & 0x7C00u) << 9u);
+     }
++    if (prm(19u) != 0u) {  // DisplaySource::gain
++        let g = prm(19u);
++        c = min(((c & 255u) * (g & 255u)) >> 7u, 255u) | (min((((c >> 8u) & 255u) * ((g >> 8u) & 255u)) >> 7u, 255u) << 8u) | (min((((c >> 16u) & 255u) * ((g >> 16u) & 255u)) >> 7u, 255u) << 16u);
++    }
+     c = c | 0xFF000000u;
+     // The second read circuit (prm 9..18): its rectangle goes over the picture of the main one (PMODE ALP is 0xFF, all of it shows).
+     if (prm(9u) != 0u) {
+diff --git a/runtime/src/gs/gs.cpp b/runtime/src/gs/gs.cpp
+--- a/runtime/src/gs/gs.cpp
++++ b/runtime/src/gs/gs.cpp
+@@ -30,6 +30,8 @@
+ #include <cstring>
+ #include <vector>
+ 
++#include "full_picture.hpp"
++
+ namespace ps2::vu { extern std::uint32_t g_trace_vu1_pc; void trace_dump(const char *path); }
+ 
+ namespace ps2::gs {
+@@ -613,12 +615,15 @@
+ #endif
+ }
+ 
++static void full_forget();
++
+ void render_reset() {
+ #ifdef PS2_GPU
+     g_seen_ranges.clear();
+     g_transfer_stale = false;
+ #endif
+     init();
++    full_forget();
+     std::memset(&g_state, 0, sizeof g_state);
+     std::memset(g_memory, 0, sizeof g_memory);
+     ++g_setup_generation;
+@@ -849,6 +854,55 @@
+     return !every || (ps2::frame_count() + 3) % every < 5;
+ }
+ 
++// PS2_FULL_PICTURE (full_picture.hpp). Only the thread that draws uses it.
++static const bool g_full_on = FullPicture::on();
++static FullPicture g_full_picture;
++static std::vector<std::uint32_t> g_full_pixels;  // the kept picture, when the software renderer makes the pictures
++
++static void full_found(FullPicture::Found found) {
++    if (found == FullPicture::Found::nothing) return;
++    const FullPicture::Source &f = g_full_picture.source();
++    if (found == FullPicture::Found::gone) {
++        g_full_pixels.clear();
++#ifdef PS2_GPU
++        if (gpu_on()) gpu::drop_full();
++#endif
++        return;
++    }
++    static bool told = false;
++    if (!told) {
++        told = true;
++        std::fprintf(stderr, "[gs] full picture: the game shrinks %ux%u pixels at block %X into fields at block %X, colours times %.2f; the whole picture is shown\n", f.width, f.height, f.fbp,
++                     g_full_picture.target(), (f.gain & 255u) / 128.0);
++    }
++#ifdef PS2_GPU
++    if (gpu_on()) gpu::hold_full(gpu::DisplaySource{f.fbp, f.fbw, f.psm, 0, 0, f.width, f.height, false, {}, false, f.gain}, g_full_picture.target(), g_full_picture.shown_height());
++#endif
++    if (!cpu_raster() || !test_draws_now()) return;
++    g_full_pixels.resize(static_cast<std::size_t>(f.width) * f.height);
++    for (std::uint32_t y = 0; y < f.height; ++y)
++        for (std::uint32_t x = 0; x < f.width; ++x) {
++            std::uint32_t c = read_pixel(f.psm, f.fbp, f.fbw, x, y), out = 0xFF000000u;
++            if (f.psm == PSMCT16 || f.psm == PSMCT16S) c = ((c & 0x1Fu) << 3) | ((c & 0x3E0u) << 6) | ((c & 0x7C00u) << 9);
++            for (int ch = 0; ch < 24; ch += 8) out |= std::min(((c >> ch & 255u) * (f.gain >> ch & 255u)) >> 7, 255u) << ch;
++            g_full_pixels[static_cast<std::size_t>(y) * f.width + x] = out;
++        }
++}
++
++static void full_forget() {
++    g_full_picture.forget();
++    full_found(FullPicture::Found::gone);
++}
++
++static void full_shown(const DisplayRegs &r) {
++    if (!g_full_on) return;
++    const int circuit = (r.pmode & 2u) ? 1 : 0;
++    const std::uint64_t fb = r.dispfb[circuit], disp = r.display[circuit];
++    const std::uint32_t magh = (static_cast<std::uint32_t>(disp >> 23) & 0xFu) + 1;
++    g_full_picture.shown((r.pmode & 3u) && (r.smode2 & 3u) == 3u, (static_cast<std::uint32_t>(fb) & 0x1FFu) * 32, static_cast<std::uint32_t>(fb >> 9) & 0x3Fu,
++                         ((static_cast<std::uint32_t>(disp >> 32) & 0xFFFu) + 1) / magh, display_height(disp, r.smode2));
++}
++
+ // Inlined into the PACKED run (write_packed_run): as a call of its own it cost the ship about 0.15 ms of the drawing thread a frame.
+ [[gnu::always_inline]] static inline void kick(bool draw) {
+     State &s = g_state;
+@@ -856,6 +910,7 @@
+     const int needed = prim == 0 ? 1 : (prim == 1 || prim == 2 || prim == 6) ? 2 : prim == 7 ? 1 : 3;
+     if (s.count < needed) return;
+     if (draw) {
++        if (g_full_on) [[unlikely]] full_found(g_full_picture.draw(s, g_setup_generation));
+         if (!trace::any() || trace::draw(s, needed)) {
+             if (cpu_raster() && test_draws_now()) raster::draw(s, s.queue, needed);
+ #ifdef PS2_GPU
+@@ -994,6 +1049,7 @@
+         }
+         trace::transfer(s, value);
+         s.trxdir = value;
++        if (g_full_on && ((value & 3u) == 0 || (value & 3u) == 2)) full_found(g_full_picture.write(static_cast<std::uint32_t>(s.bitbltbuf >> 32) & 0x3FFFu));
+         g_transfer = Transfer{};
+         g_carried = 0;
+ #ifdef PS2_GPU
+@@ -2004,6 +2060,7 @@
+ bool present() { return present(display_regs()); }
+ 
+ bool present(const DisplayRegs &r) {
++    full_shown(r);
+ #ifdef PS2_GPU
+     if (!gpu::has_surface()) return false;
+     const int circuit = (r.pmode & 2u) ? 1 : (r.pmode & 1u) ? 0 : -1;
+@@ -2024,6 +2081,7 @@
+ bool display(std::vector<std::uint32_t> &rgba, std::uint32_t &width, std::uint32_t &height) { return display(display_regs(), rgba, width, height); }
+ 
+ bool display(const DisplayRegs &r, std::vector<std::uint32_t> &rgba, std::uint32_t &width, std::uint32_t &height) {
++    full_shown(r);
+     const int circuit = (r.pmode & 2u) ? 1 : (r.pmode & 1u) ? 0 : -1;
+     if (circuit < 0) return false;
+     const std::uint64_t fb = r.dispfb[circuit], disp = r.display[circuit];
+@@ -2045,6 +2103,12 @@
+         if (compare) g_gpu_frame.clear(), gpu::display(src, g_gpu_frame, gw, gh);
+     }
+ #endif
++    if (const FullPicture::Source &f = g_full_picture.source(); !g_full_pixels.empty() && halved && !dbx && !dby && fbp * 32 == g_full_picture.target() && width == f.width && height == g_full_picture.shown_height() &&
++        !display_overlay(r.pmode, r.smode2, r.dispfb[0], r.display[0], r.display[1]).active) {
++        rgba = g_full_pixels;
++        height = f.height;
++        return true;
++    }
+     rgba.resize(static_cast<std::size_t>(width) * height);
+     for (std::uint32_t y = 0; y < height; ++y)
+         for (std::uint32_t x = 0; x < width; ++x) {
+@@ -2091,7 +2155,8 @@
+     static std::vector<std::uint32_t> previous;
+     static std::uint32_t previous_stride = 0;
+     bool paired = false;
+-    bool got = false;
++    bool got = false, full = false;
++    full_shown(r);
+     bool low_field = r.low_field;  // of the picture that comes back, which can be an earlier one
+     std::uint32_t half_line = 1;   // rows of the picture in half a field line
+ #ifdef PS2_GPU
+@@ -2105,18 +2170,24 @@
+         const gpu::DisplaySource src{(static_cast<std::uint32_t>(fb) & 0x1FFu) * 32, static_cast<std::uint32_t>(fb >> 9) & 0x3Fu, static_cast<std::uint32_t>(fb >> 15) & 0x1Fu,
+                                      static_cast<std::uint32_t>(fb >> 32) & 0x7FFu, static_cast<std::uint32_t>(fb >> 43) & 0x7FFu, w, h, (r.smode2 & 3u) == 3u, display_overlay(r.pmode, r.smode2, r.dispfb[0], r.display[0], r.display[1]),
+                                      r.low_field};
+-        got = gpu::display_async(src, rgba, width, height, paired, !field_lines() && !field_motion(), low_field);
++        got = gpu::display_async(src, rgba, width, height, paired, !field_lines() && !field_motion(), low_field, full);
+         half_line = height / h;
+     } else
+ #endif
+-        got = display(r, rgba, width, height);
++        got = display(r, rgba, width, height), full = !g_full_pixels.empty() && rgba == g_full_pixels;
+     if (!got) return false;
++    // PS2_FIELD_MOTION: the three fields before this one, newest first. It needs fields that alternate between the two kinds.
++    static std::vector<std::uint32_t> past[3];
++    if (full) {  // a whole picture: nothing to mix it with, and no field after it mixes with it
++        for (auto &field : past) field.clear();
++        previous.clear();
++        previous_stride = 0;
++        return true;
++    }
+     if (const std::size_t down = static_cast<std::size_t>(half_line) * width; low_field && down < rgba.size())  // PS2_FIELD_LINES; its fields are never paired
+         std::memmove(rgba.data() + down, rgba.data(), (rgba.size() - down) * 4);
+     static const bool weave_off = std::getenv("PS2_NO_DEINTERLACE") != nullptr;
+     const bool blend = (r.smode2 & 3u) == 3u && !weave_off && ps2::video_options() != ps2::kClearMotion;
+-    // PS2_FIELD_MOTION: the three fields before this one, newest first. It needs fields that alternate between the two kinds.
+-    static std::vector<std::uint32_t> past[3];
+     static bool past_low[3];
+     if (field_motion() && blend && !paired) {
+         const bool usable = past[0].size() == rgba.size() && past[1].size() == rgba.size() && past[2].size() == rgba.size() &&
+@@ -2427,6 +2498,7 @@
+ 
+ void render_state(ps2::state::Stream &s) {
+     flush_and_wait();
++    if (s.loading()) full_forget();
+     if (s.loading()) {
+         // What was read back from the picture memory of the program that has run on is not the picture memory that is loaded now: the
+         // copies kept to answer the next read (and the ranges that are read a frame late) start again, as in a program that was
+diff --git a/tests/full_picture.cpp b/tests/full_picture.cpp
+new file mode 100644
+--- /dev/null
++++ b/tests/full_picture.cpp
+@@ -0,0 +1,126 @@
++// PS2_FULL_PICTURE (gs/full_picture.hpp) with made-up drawing: a picture of 640x448 is shrunk into a field the way Enthusia does it, and the display shows
++// the whole picture; everything that only looks similar leaves the field on the screen. No game data, no graphics card.
++#include <cstdio>
++#include <cstdlib>
++#include <vector>
++
++#include "gs/gs.hpp"
++#include "ps2/os.hpp"
++
++using namespace ps2;
++
++namespace {
++
++int g_failed = 0, g_checks = 0;
++void check(bool good, const char *what) {
++    ++g_checks;
++    if (!good) ++g_failed;
++    std::printf("  [%s] %s\n", good ? "ok" : "FAIL", what);
++}
++
++constexpr std::uint32_t kField = 0x000, kPicture = 0xA00, kOther = 0x2000;
++std::uint32_t g_height = 448, g_shown = 448;
++
++void frame(std::uint32_t block, std::uint32_t psm) { gs::write(0x4C, block / 32 | 10ull << 16 | static_cast<std::uint64_t>(psm) << 24); }
++void colour(std::uint32_t rgb, std::uint32_t a) { gs::write(0x01, rgb | static_cast<std::uint64_t>(a) << 24); }
++void corner(int x, int y, int u, int v) {  // sixteenths
++    gs::write(0x03, static_cast<std::uint64_t>(u) | static_cast<std::uint64_t>(v) << 16);
++    gs::write(0x05, static_cast<std::uint64_t>(x) | static_cast<std::uint64_t>(y) << 16);
++}
++void setup() {
++    gs::write(0x1A, 1), gs::write(0x18, 0), gs::write(0x40, 0 | 639ull << 16 | 0ull << 32 | 511ull << 48);
++    gs::write(0x47, 1ull << 16 | 1ull << 17), gs::write(0x4E, 0x1ull << 32 | 0x30ull << 24), gs::write(0x46, 1), gs::write(0x42, 0x44), gs::write(0x45, 0);
++}
++// The picture: each line one colour, so that a missing line shows
++std::uint32_t line_colour(std::uint32_t y, std::uint32_t salt) { return ((y * 7 + salt) & 127) | ((y & 1 ? 100u : 20u) << 8) | ((y >> 2 & 127) << 16); }
++void picture(std::uint32_t salt, std::uint32_t block = kPicture) {
++    frame(block, 0);
++    gs::write(0x00, 6);
++    for (std::uint32_t y = 0; y < g_height; ++y) colour(line_colour(y, salt), 0x80), corner(0, y * 16, 0, 0), corner(640 * 16, (y + 1) * 16, 0, 0);
++}
++struct Shrink {
++    std::uint32_t from = kPicture, to = kField, rgb = 0x888888;
++    int ratio = 200, columns = 10, odd = 0, passes = 2;
++};
++void shrink(const Shrink &k) {
++    frame(k.to, 1);
++    gs::write(0x06, k.from | 10ull << 14 | 1ull << 20 | 10ull << 26 | 9ull << 30), gs::write(0x14, 0x60);
++    gs::write(0x00, 6 | 0x10 | 0x40 | 0x100);
++    for (int pass = 0; pass < k.passes; ++pass) {
++        colour(k.rgb, pass ? 0x40 : 0x80);
++        for (int x = 0; x < k.columns; ++x)
++            for (int y = 0; y < static_cast<int>(g_shown) / 2; y += 16)
++                corner(x * 1024, y * 16, x * 1024 + 8, y * k.ratio / 100 * 16 + (k.odd + pass) * 16), corner(x * 1024 + 1016, (y + 16) * 16, x * 1024 + 1024, (y + 16) * k.ratio / 100 * 16 + (k.odd + pass) * 16);
++    }
++}
++void screen(std::uint32_t block, std::uint32_t fields = 3) {
++    gs::write_privileged(0x12000000, 0xFF22);
++    gs::write_privileged(0x12000020, fields);
++    gs::write_privileged(0x12000090, block / 32 | 10ull << 9 | 1ull << 15);
++    gs::write_privileged(0x120000A0, 0x27C | 0x32ull << 12 | 3ull << 23 | (640ull * 4 - 1) << 32 | static_cast<std::uint64_t>(g_shown - 1) << 44);
++}
++bool whole(std::uint32_t salt, std::uint32_t gain = 0x88) {
++    std::vector<std::uint32_t> rgba;
++    std::uint32_t w = 0, h = 0;
++    if (!gs::display(rgba, w, h) || w != 640 || h != g_height) return false;
++    for (std::uint32_t y = 0; y < h; ++y) {
++        std::uint32_t want = 0xFF000000u;
++        for (int ch = 0; ch < 24; ch += 8) want |= std::min((line_colour(y, salt) >> ch & 255u) * gain >> 7, 255u) << ch;
++        for (std::uint32_t x : {0u, 63u, 64u, 639u})
++            if (rgba[y * w + x] != want) return false;
++    }
++    return true;
++}
++bool halves() {  // what a field looks like: every line twice
++    std::vector<std::uint32_t> rgba;
++    std::uint32_t w = 0, h = 0;
++    if (!gs::display(rgba, w, h)) return false;
++    for (std::uint32_t y = 0; y + 1 < h; y += 2)
++        if (rgba[y * w + 5] != rgba[(y + 1) * w + 5]) return false;
++    return true;
++}
++void fresh(std::uint32_t salt) {
++    picture(salt), shrink({});
++    check(whole(salt), "the whole picture is back");
++}
++
++}
++
++int main() {
++    os::set_env("PS2_GS", "cpu");
++    if (const char *on = std::getenv("PS2_FULL_PICTURE"); !on || on[0] != '1') return std::printf("run with PS2_FULL_PICTURE=1\n"), 2;
++    gs::reset();
++    setup(), screen(kField), halves();
++    for (int i = 0; i < 4; ++i) {
++        Shrink k;
++        k.odd = i & 1;
++        picture(i), shrink(k);
++        check(whole(i), i & 1 ? "odd field: the whole picture is shown, 6 % brighter" : "even field: the whole picture is shown, 6 % brighter");
++        picture(50 + i);
++        check(whole(i), "while the game draws the next one the finished picture stays");
++    }
++    { Shrink k; k.rgb = 0x404040, k.passes = 1; picture(9), shrink(k); check(whole(9, 0x40), "one pass, darker: a fade is kept"); }
++    fresh(10);
++    { Shrink k; k.columns = 9; picture(11), shrink(k); check(!whole(11), "nine of ten columns are not taken for a copy"); }
++    fresh(12);
++    { Shrink k; k.ratio = 100; picture(13), shrink(k); check(halves(), "a copy one to one leaves the field"); }
++    fresh(14);
++    frame(kField, 1), gs::write(0x00, 6), colour(0x0000FF, 0x80), corner(160, 160, 0, 0), corner(1600, 1600, 0, 0);
++    check(halves(), "something drawn over the field: the field is shown");
++    fresh(15);
++    gs::write(0x50, static_cast<std::uint64_t>(kField + 64) << 32 | 10ull << 48 | 1ull << 56), gs::write(0x51, 0), gs::write(0x52, 32 | 32ull << 32), gs::write(0x53, 0);
++    check(halves(), "something uploaded into the field: the field is shown");
++    gs::write(0x53, 3);
++    fresh(16);
++    { Shrink k; k.to = kOther; picture(17), shrink(k); check(whole(16), "a copy into a buffer that is not shown changes nothing"); }
++    screen(kPicture), check(!whole(16), "the display reads another buffer");
++    screen(kField, 1), check(!whole(16), "the display is not in fields of 224 lines");
++    screen(kField), gs::reset(), setup(), screen(kField);
++    check(!whole(16) && halves(), "after a reset nothing is kept");
++    fresh(18);
++    g_options.pal = true, g_shown = 512, screen(kField), halves();  // 50 Hz: the same 448 lines in fields of 256
++    { Shrink k; k.ratio = 175, k.odd = 1; picture(19), shrink(k); check(whole(19), "European disc: 448 lines from fields of 256"); }
++    { Shrink k; picture(20), shrink(k); check(!whole(20), "512 lines from a picture that has 448 is another picture"); }
++    std::printf("full picture test: %d checks, %d failed\n", g_checks, g_failed);
++    return g_failed != 0;
++}

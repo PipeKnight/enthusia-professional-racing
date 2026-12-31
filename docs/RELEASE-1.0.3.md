@@ -6,7 +6,9 @@ You can now switch to **16:9 in the F1 menu** while you play.
 - **Racing triggers follow KEY CONFIG:** if you gave Square or Cross to another action in the game's own menu, the triggers did that action as well, and could stop working as pedals. Now they press whatever KEY CONFIG names for GAS and BRAKE, over their whole way.
 - **Racing triggers have no duplicate buttons any more:** A and X did the same as the two triggers, and nothing was left for changing gear. While you drive, A now shifts up and X shifts down; LB is the clutch, RB the handbrake, B the driving display and Y the view. In the menus A and X are as before. You can still change all of them in KEY CONFIG; choose SAVE in the OPTION menu to keep it.
 - **Settings for the next start in the F1 menu:** what only RecompLauncher or a start option could change until now: controller layout, 60 Hz with the European disc, automatic resolution or 1x for slow computers, the graphics API and simple presentation. They count when you start the game again. Full screen is remembered now, too.
-- **Calibrate the wheel** has a line in the F1 menu, with its key F6 beside it. The steps stand over the picture, so you see them in full screen as well. Without the wheel's layout the line takes you to the choice.
+- **A page for the steering wheel in the F1 menu**, also on F6 and in full screen. It lists everything you can do in the game: steering, accelerator, brake, gear up and down, handbrake, clutch, view, driving display, pause and the menus. The game asks for one after the other in the picture, or for a single line. You can skip a line or empty it, a third pedal works as the clutch, and the page tells you when a button is used twice. Before, F6 left out the gears. Your old calibration is still read.
+- **A sharper picture:** the game draws 448 lines and then squeezes them into 224 for the television of its time, 256 with the European disc. The window now shows the picture from before that step. Lettering, lines and distant cars are clearer, most of all while something moves.
+- **Display settings in the F1 menu:** window size, VSync, less input lag and the speed in the title. Changes count at once and are remembered.
 - **The log says what the game waited for** when the picture stood still for a moment, and which display shows it. If the game stutters, please attach the log.
 - **A short pause of the screen, up to a quarter of a second, is made up for:** the next pictures come a little faster until the race is on time again, if the computer has time to spare.
 - **Sticks and triggers in the F1 menu:** set the dead zone of the left stick, how directly the car follows it, and where the triggers begin to press and are fully pressed. Changes count at once and are remembered. "Put back the defaults" returns to the original. A choice made under "Left stick" before stays.
@@ -55,6 +57,8 @@ Reverse works with automatic gears too: stop, press Q once and accelerate. Braki
 
 A test program pressed the buttons and keys, on Linux and without a real screen. New for 1.0.3:
 
+- **Steering wheel:** a virtual wheel answered all 16 questions in the real window, the settings were there after a restart in full screen, and then it drove in a race with the US disc: half and full pedals, both directions, gears, handbrake and clutch.
+- **Sharper picture:** races with both discs, the options menu and the logos, at 1x and 3x, and a quick save and load.
 - **Picture format in F1:** switched to 16:9 and back in a race with the European disc, drawn by a graphics card and by the processor, in a window, in one resized by hand and in full screen. The choice was there again at the next start. A race without it gives the same pictures and the same sound as before.
 
 From 1.0.2:
