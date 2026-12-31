@@ -102,6 +102,18 @@ def known(elf):
         raise ValueError("This is another version of the game, or its program was changed. Only the original US and European versions 1.01 are supported")
 
 
+def convert(disc, image):
+    """The user data of a raw image as a plain one. It has its name only when it is complete."""
+    part = image.with_suffix(".part")
+    with part.open("wb") as out:
+        for lba in range(disc.blocks):
+            data = disc.sector(lba)
+            if len(data) != 2048:
+                raise ValueError(f"Image truncated at sector {lba} of {disc.blocks}")
+            out.write(data)
+    part.replace(image)
+
+
 def prepare(disc, game, path, image=None):
     """Write the boot program and the disc's description; convert raw sectors to IMAGE. Returns the image the runner reads."""
     serial, program, elf, fields = identify(disc)
@@ -111,14 +123,7 @@ def prepare(disc, game, path, image=None):
         image = path.resolve()
     else:
         image = image or game / "disc.iso"
-        part = image.with_suffix(".part")
-        with part.open("wb") as out:
-            for lba in range(disc.blocks):
-                data = disc.sector(lba)
-                if len(data) != 2048:
-                    raise ValueError(f"Image truncated at sector {lba} of {disc.blocks}")
-                out.write(data)
-        part.replace(image)
+        convert(disc, image)
     info = {"serial": serial, "program": program, "video": EDITIONS[serial],
             "system_cnf": fields, "elf_sha256": hashlib.sha256(elf).hexdigest(), "elf_size": len(elf),
             "sector_layout": [disc.stride, disc.offset], "volume_sectors": disc.blocks,

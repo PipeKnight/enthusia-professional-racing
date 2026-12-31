@@ -16,15 +16,18 @@ import subprocess
 import sys
 import tempfile
 import time
+import traceback
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # an isolated Python does not add it
 import backend
 import controls
 from build import EXE, ROOT
 import disc as discs
+import failure
 import linux_tools
 import rate
 import start_settings
+import tidy
 import together
 import vectors
 import view
@@ -43,9 +46,15 @@ ENTRIES = {"SLUS-20967": "entries.txt", "SLES-53125": "entries-europe.txt"}
 QUIET = 5  # seconds without news before the setup reports a smaller step
 RUNNER = "build/ps2run" + EXE
 PAD_LIST = ROOT / "third_party/gamecontrollerdb/gamecontrollerdb.txt"  # button layouts of controllers that SDL does not know
+TOOLS = "ENTHUSIA_TOOLS"  # "tidied": the Windows program found that tidy.py has taken tools away
+NEED_TOOLS = 8  # exit code for it: bring them back, then start me again
 
 
 class WrongDisc(ValueError):
+    pass
+
+
+class ToolsGone(Exception):
     pass
 
 
@@ -107,8 +116,8 @@ def locked(folder):
 
 class Log:
     """What the setup prints also goes to a file: a launcher may show only that it failed."""
-    def __init__(self, path):
-        self.path, self.screen = path, sys.stdout
+    def __init__(self, path, setup=None):
+        self.path, self.screen, self.setup = path, sys.stdout, setup
 
     def __enter__(self):
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -127,8 +136,18 @@ class Log:
 
     def __exit__(self, kind, error, trace):
         sys.stdout = self.screen
-        if error:
-            self.file.write(f"Error: {error}\n")
+        if isinstance(error, ToolsGone):
+            self.file.close()
+            self.path.unlink()  # nothing failed; the setup begins once more
+            return
+        if isinstance(error, Exception):
+            tools = [shutil.which(name) for name in (os.environ.get("CXX", "clang++"), "cmake", "ninja")]
+            error.told = failure.lines(error, [*tools, *(self.setup.glob("*/" + RUNNER) if self.setup else ())], self.setup)
+            if not isinstance(error, (RuntimeError, ValueError, OSError, subprocess.SubprocessError)):  # a fault of this program
+                self.file.write("".join(traceback.format_exception(error)))
+            self.file.write("\n".join(error.told) + "\n")
+        elif error:
+            self.file.write(f"{failure.BEGIN}{kind.__name__}\n")
         self.file.close()
         if error:
             print(f"Setup log: {self.path}", flush=True)
@@ -323,6 +342,36 @@ def warm_card(slot, command, compiler, api="auto"):
     print("Graphics card ready" if ready else f"The graphics card was not prepared, so the first start can take longer; see {log}", flush=True)
 
 
+def starts(slot, command, compiler):
+    """Whether the built game runs at all: one picture with the software renderer."""
+    log = slot / "warm-start.log"
+    try:
+        with tempfile.TemporaryDirectory(dir=slot, ignore_cleanup_errors=True) as temp, log.open("wb") as stream:
+            together.run([*command, "--game-dir", temp, "--quick-dir", temp, "--no-record", "--misses", Path(temp) / "misses.txt", "--frames", "1"],
+                         env=environment(slot, compiler, "software"), stdout=stream, stderr=subprocess.STDOUT, timeout=600)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return "stopped after 1 frames" in log.read_text(errors="replace")
+
+
+def clean(args, slot, command, compiler):
+    """Once for every finished setup. The game is ready already and stays so, whatever happens here."""
+    note = slot / "tidied.txt"
+    if note.exists():
+        return
+    print("Deleting what only the setup needed", flush=True)
+    gone = tidy.build_files(slot, backend.revision(), lambda: starts(slot, command, compiler))
+    if not gone:
+        print("The files of the build stay, because the game did not start without them", flush=True)
+    portable = args.data_dir / "cache/portable"
+    if os.name == "nt" and Path(compiler).resolve().is_relative_to(portable):  # the tools of the start program, not a compiler of the system
+        tidy.tools(portable, args.setup_dir / "downloads")
+    try:
+        note.write_text("done\n" if gone else "the files of the build are needed\n")
+    except OSError:
+        pass  # a full disk; the next start tries again
+
+
 def runner_command(slot, info, image):
     return [str(slot / RUNNER), str(slot / "game" / info["program"]), "--disc", str(image), info["video"]]
 
@@ -334,7 +383,9 @@ def slot_for(base, serial, elf):
         return None, None
     key = hashlib.sha256(elf)
     key.update(backend.revision().encode())
-    key.update(subprocess.check_output([compiler, "--version"], stdin=subprocess.DEVNULL))
+    said = subprocess.check_output([compiler, "--version"], stdin=subprocess.DEVNULL)
+    # without the lines that name the compiler's own folder: moved together with it, a finished build stays valid
+    key.update(b"\n".join(line.strip() for line in said.splitlines() if not line.startswith((b"InstalledDir:", b"Configuration file:"))))
     for name in ("build.py", "disc.py", "desktop.py", "linux_tools.py", "vectors.py", "rate.py", "sixty-europe.txt", ENTRIES[serial]):
         key.update((ROOT / "tools" / name).read_bytes())
     return base / key.hexdigest()[:20], compiler
@@ -342,11 +393,12 @@ def slot_for(base, serial, elf):
 
 def follow(lines):
     """Pass on what the build says and turn its steps into progress: first the translator, a minute or more on a slow computer, then the game.
-    A build that goes on after an interruption has only a few steps left, so their number does not tell the two apart."""
-    translated, shown, news = False, 0.0, time.monotonic()
+    A build that goes on after an interruption has only a few steps left, so their number does not tell the two apart. Returns what else was said."""
+    translated, shown, news, said = False, 0.0, time.monotonic(), []
     for line in lines:
         step = re.match(r"\[([1-9]\d*)/(\d+)\] ", line)  # step 0 is a check that Ninja makes for itself
         if not step:
+            said.append(line)
             print(line, end="", flush=True)
             translated = translated or re.match(r"\d+ units, ", line) is not None
             continue
@@ -356,6 +408,7 @@ def follow(lines):
         elif done / count >= shown + 0.01 or time.monotonic() - news >= QUIET:  # one hundredth can take half a minute
             shown, news = done / count, time.monotonic()
             progress(0.05 + 0.68 * shown, f"Compiling the game, {done} of {count}")
+    return said
 
 
 def setup(args):
@@ -373,11 +426,19 @@ def setup(args):
     image = args.disc
     if source.stride != 2048:  # raw CD sectors: kept once as a plain image, whatever the build
         image = base / f"{serial}-{hashlib.sha256(source.volume + elf).hexdigest()[:12]}.iso"
-    if slot and installed(slot) and (image == args.disc or image.is_file()):
-        print("Using the verified build", flush=True)
-        return slot, info, image, compiler
+    if slot and installed(slot):
+        if not image.is_file() and not args.direct:  # the plain copy of a raw image was deleted; nothing has to be compiled for that
+            progress(0.03, "Converting the disc image")
+            discs.convert(source, image)
+        if image.is_file():
+            print("Using the verified build", flush=True)
+            if not args.direct:
+                clean(args, slot, runner_command(slot, info, image), compiler)
+            return slot, info, image, compiler
     if args.direct:
         raise RuntimeError("The game is not prepared yet, or its files changed; run --prepare")
+    if os.environ.get(TOOLS) == "tidied":
+        raise ToolsGone
     if sys.platform == "linux":
         linux_tools.provide(base, lambda part, text: progress(0.01 + 0.02 * part, text))
         slot, compiler = slot_for(base, serial, elf)
@@ -386,14 +447,21 @@ def setup(args):
     progress(0.03, f"Reading {TITLE} {serial}")
     discs.prepare(source, slot / "game", args.disc, image)
     (slot / "ready.json").unlink(missing_ok=True)
+    (slot / "tidied.txt").unlink(missing_ok=True)
+    for rest in ("spare", "spent"):  # of a clean-up that was cut off
+        shutil.rmtree(slot / rest, ignore_errors=True)
     progress(0.04, "Translating the game")
     with together.started([sys.executable, "-I", "-X", "utf8", "-B", ROOT / "tools/build.py", "--work", slot, "--downloads", base / "downloads", "--jobs", str(args.jobs),
                            "--entries", ROOT / "tools" / ENTRIES[serial], "--cpu", args.cpu], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                           text=True, encoding="utf-8", errors="replace") as build:
-        follow(build.stdout)
+        said = follow(build.stdout)
         build.wait()  # its output ends a moment before it does; leaving the block then would end it by force
     if build.returncode:
-        raise RuntimeError("The game could not be built; the messages above say why")
+        raise failure.BuildError("The game could not be built", said)
+    if not (slot / RUNNER).is_file():
+        raise RuntimeError(f"The build finished, but its {Path(RUNNER).name} is gone. A virus scanner may have removed it")
+    if stopped := failure.refused(slot / RUNNER):
+        raise RuntimeError(stopped)
     if (slot / "vu").exists():
         shutil.rmtree(slot / "vu")  # may hold a half-written library from an interrupted setup
     prepare_programs(slot, runner_command(slot, info, image), compiler, elf, args.jobs)
@@ -406,6 +474,7 @@ def setup(args):
     for old in base.glob("*/ready.json"):  # an update leaves the former build unused
         if old.parent != slot and re.fullmatch("[0-9a-f]{20}", old.parent.name):
             shutil.rmtree(old.parent, ignore_errors=True)
+    clean(args, slot, runner_command(slot, info, image), compiler)
     return slot, info, image, compiler
 
 
@@ -493,12 +562,14 @@ def main():
         return
     args.data_dir = args.data_dir.resolve()
     args.setup_dir = (args.setup_dir or args.data_dir / "cache/setup").resolve()
+    if os.name != "nt" and DATA in os.environ and "--data-dir" not in sys.argv:  # on Windows the start program has said it
+        print(f"The game's files are in {args.data_dir}", flush=True)
     start_settings.choose(args)
     with locked(args.setup_dir) as playing:
         if args.direct:
             ready = setup(args)
         else:
-            with Log(args.data_dir / "logs" / time.strftime("setup-%Y%m%d-%H%M%S.log")):
+            with Log(args.data_dir / "logs" / time.strftime("setup-%Y%m%d-%H%M%S.log"), args.setup_dir):
                 ready = setup(args)
         if not args.prepare:
             playing()
@@ -509,6 +580,8 @@ def main():
 if __name__ == "__main__":
     try:
         main()
+    except ToolsGone:
+        sys.exit(NEED_TOOLS)
     except WrongDisc as error:
         if "--prepare" in sys.argv:
             print(f"wrong-input game {error}", flush=True)
@@ -516,5 +589,9 @@ if __name__ == "__main__":
     except AlreadyRunning as error:
         print(f"{TITLE}: {error}", file=sys.stderr)
         sys.exit(3)
-    except (RuntimeError, ValueError, OSError, subprocess.SubprocessError) as error:
-        sys.exit(f"{TITLE}: Error: {error}")
+    except Exception as error:
+        told = getattr(error, "told", None)  # by a setup that failed
+        if not told and not isinstance(error, (RuntimeError, ValueError, OSError, subprocess.SubprocessError)):
+            raise
+        sys.stdout.flush()
+        sys.exit("\n".join(told or [f"{TITLE}: Error: {error}", *filter(None, [failure.explain(error)])]))

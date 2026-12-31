@@ -1,8 +1,10 @@
 // The Windows entry point: unpacks the support files, installs the pinned build tools on first use and starts tools/desktop.py.
-// Adapted from my Tourist Trophy port.
+// Adapted from my Tourist Trophy port. GameFolder.cs decides where the files go when nobody says it with --data-dir.
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.IO.Pipes;
@@ -25,10 +27,7 @@ using System.Windows.Forms;
 [assembly: AssemblyInformationalVersion("@VERSION@")]
 
 class Launcher {
-    const string Title = "Enthusia Professional Racing Recomp";
-
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
-    static extern uint GetShortPathName(string path, StringBuilder result, uint size);
+    const string Title = "Enthusia Professional Racing Recomp", Files = "EnthusiaRecomp";
 
     static string serial = "";  // of the disc that WrongDisc accepted
 
@@ -89,24 +88,19 @@ class Launcher {
         return "This file is not a PlayStation 2 disc image (.iso, or .bin with raw sectors).";
     }
 
-    // CMake reads its own folder as a pattern, so square brackets in the path break it.
+    // CMake reads its own folder as a pattern, so with square brackets in the path it does not find its list of compilers. The short name of the folder
+    // helps on Windows, if the drive has such names, but not under Wine, where CMake gets the long one back. A copy without the manual always works.
     static string CMakeBin(string portable, string tmp) {
-        string root = Path.Combine(portable, "cmake");
+        string root = Path.Combine(portable, "cmake"), copy = Path.Combine(tmp, "cmake");
         if (root.Contains("[")) {
-            var alias = new StringBuilder(32768);
-            uint length = GetShortPathName(root, alias, (uint)alias.Capacity);
-            if (length > 0 && length < alias.Capacity && !alias.ToString().Contains("[")) {
-                root = alias.ToString();
-            } else {
-                string copy = Path.Combine(tmp, "cmake");
-                if (copy.Contains("[")) throw new IOException("CMake needs a TEMP folder without square brackets.");
-                foreach (string file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)) {
-                    string target = Path.Combine(copy, file.Substring(root.Length + 1));
-                    Directory.CreateDirectory(Path.GetDirectoryName(target));
-                    File.Copy(file, target);
-                }
-                root = copy;
+            if (copy.Contains("[")) throw new IOException("CMake needs a temporary folder without square brackets.");
+            foreach (string file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)) {
+                string name = file.Substring(root.Length + 1), target = Path.Combine(copy, name);
+                if (Regex.IsMatch(name, @"^(doc|man)\\|\\Help\\") || File.Exists(target)) continue;
+                Directory.CreateDirectory(Path.GetDirectoryName(target));
+                File.Copy(file, target);
             }
+            root = copy;
         }
         return Path.Combine(root, "bin");
     }
@@ -131,7 +125,43 @@ class Launcher {
         }
     }
 
-    static int InstallTools(string powershell, string tmp, string portable) {
+    const string Begin = "The setup stopped: ";  // as in tools/failure.py
+
+    // The words for a program that Windows does not start, or null. From WRC: Rally Evolved.
+    static string Stopped(Exception e) {
+        var refused = e as Win32Exception;
+        int code = refused == null ? 0 : refused.NativeErrorCode;
+        if (code == 5) return "Windows refused to start a program (error 5, access denied). A security program, such as a virus scanner, may have stopped it.";
+        if (code == 225 || code == 226) return "A virus scanner on this computer stopped a program (Windows error " + code + ").";
+        if (code == 577 || code == 1260 || code == 4551) return "A security feature of Windows, such as Smart App Control, stopped a program (Windows error " + code + ").";
+        return null;
+    }
+
+    // The last lines of a setup that failed before Python could write a log of it.
+    static string Record(string logs, string reason) {
+        string said = Begin + Regex.Replace(reason.Trim(), @"\s+", " ");
+        try {
+            Directory.CreateDirectory(logs);
+            File.WriteAllText(Path.Combine(logs, "setup-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + ".log"),
+                Title + " @VERSION@, setup\n" + Environment.OSVersion + "\n" + said + "\n");
+        } catch (IOException) {} catch (UnauthorizedAccessException) {}
+        return said;
+    }
+
+    // What the setup that began at SINCE wrote at the end of its log, or null.
+    static string Told(string logs, DateTime since) {
+        try {
+            foreach (string file in Directory.GetFiles(logs, "setup-*.log")) {
+                if (File.GetLastWriteTimeUtc(file) < since) continue;
+                string text = File.ReadAllText(file);
+                int at = text.LastIndexOf(Begin, StringComparison.Ordinal);
+                if (at >= 0) return text.Substring(at).Trim();
+            }
+        } catch (IOException) {} catch (UnauthorizedAccessException) {}
+        return null;
+    }
+
+    static int InstallTools(string powershell, string tmp, string portable, bool play) {
         string key;
         using (var hash = SHA256.Create())
             key = BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(Path.GetFullPath(portable).ToUpperInvariant())));
@@ -141,8 +171,10 @@ class Launcher {
                 if (!gate.WaitOne(TimeSpan.FromMinutes(30))) throw new TimeoutException("Another tool installation is still running.");
             } catch (AbandonedMutexException) {}
             try {
-                return Run(powershell, new List<string> {"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "RemoteSigned",
-                    "-File", Path.Combine(tmp, "portable.ps1"), "-Dir", portable});
+                var options = new List<string> {"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "RemoteSigned",
+                    "-File", Path.Combine(tmp, "portable.ps1"), "-Dir", portable};
+                if (play) options.Add("-Play");
+                return Run(powershell, options);
             } finally {
                 gate.ReleaseMutex();
             }
@@ -165,6 +197,8 @@ class Launcher {
         if (args.Contains("--help") || args.Contains("-h")) {
             Console.WriteLine(Title + " --disc IMAGE [--inspect-disc | --prepare | --direct]");
             Console.WriteLine("  IMAGE is your own Enthusia Professional Racing disc (USA SLUS-20967 or Europe SLES-53125): .iso, or .bin with raw sectors");
+            Console.WriteLine("  --move [DIR] moves the game's files to another folder; without DIR a window asks for it");
+            Console.WriteLine("  --where lists where the game's files are");
             Console.WriteLine("  [--data-dir DIR] [--setup-dir DIR] [--jobs N] [--cpu auto|avx2|sse4.1|sse2] [--frames N] [--no-card]");
             Console.WriteLine("  [--controls classic|racing-triggers|wheel]");
             Console.WriteLine("  [--fullscreen] [--widescreen] [--size WIDTHxHEIGHT] [--scale auto|1|2|3|4|low-spec] [--refresh disc|60] [--vsync on|off]");
@@ -176,13 +210,28 @@ class Launcher {
         bool quiet = args.Contains("--direct") && GetConsoleProcessList(new uint[2], 2) < 2;
         if (quiet) FreeConsole();
         EmptyInput();
-        string tmp = Path.Combine(Path.GetTempPath(), "epr-" + Guid.NewGuid().ToString("N"));
+        string plain = Path.Combine(Path.GetTempPath(), "epr-" + Guid.NewGuid().ToString("N")), tmp = plain, logs = null;
+        DateTime begun = DateTime.UtcNow;
+        IDisposable held = null;
+        bool named = false;
         try {
+            var folder = new GameFolder(Title, Files, 2560L << 20, 512L << 20, "cache", "Enthusia.ps2", "keys.ini", "disc.txt");
             string data = Option(args, "--data-dir");
-            data = data != null ? Path.GetFullPath(data) : Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EnthusiaRecomp");
-            string remembered = Path.Combine(data, "disc.txt");
+            named = data != null;  // RecompLauncher and whoever else says where; then nothing here changes
+            data = named ? Path.GetFullPath(data) : folder.Find(interactive);
+            if (args.Contains("--where")) {
+                string at = data ?? folder.Usual, temp = named ? Path.GetTempPath() : Path.Combine(at, @"cache\temp");
+                foreach (string line in new[] {"Everything|" + at, "Memory card|" + Path.Combine(at, "Enthusia.ps2"), "Keys|" + Path.Combine(at, "keys.ini"),
+                    "Quick saves|" + Path.Combine(at, "states"), "Quick saves 60 Hz|" + Path.Combine(at, "quick saves 60 Hz"), "Logs|" + Path.Combine(at, "logs"), "Build tools|" + Path.Combine(at, @"cache\portable"),
+                    "Compiled game|" + (Option(args, "--setup-dir") ?? Path.Combine(at, @"cache\setup")), "Temporary files|" + temp})
+                    Console.WriteLine(line.Split('|')[0].PadRight(19) + line.Split('|')[1]);
+                if (data == null) Console.WriteLine("Nothing is there yet. The first start asks for the folder.");
+                return 0;
+            }
+            if (args.Contains("--move") || (interactive && data != null && Control.ModifierKeys == Keys.Shift)) return Move(folder, data, Option(args, "--move"));
+            if (data == null && !interactive) data = folder.Usual;
             if (interactive) {  // the disc image of the last time, or ask
+                string remembered = data == null ? null : Path.Combine(data, "disc.txt");
                 string image = File.Exists(remembered) ? File.ReadAllText(remembered).Trim() : "";
                 if (!File.Exists(image)) {
                     using (var dialog = new OpenFileDialog()) {
@@ -195,8 +244,9 @@ class Launcher {
                 args.AddRange(new[] {"--disc", image});
             }
             string disc = Option(args, "--disc");
-            if (disc == null && !args.Contains("--inspect-disc") && File.Exists(remembered)) {  // only options given: the disc image of the last time
-                string last = File.ReadAllText(remembered).Trim();
+            string noted = data == null ? "" : Path.Combine(data, "disc.txt");
+            if (disc == null && !args.Contains("--inspect-disc") && File.Exists(noted)) {  // only options given: the disc image of the last time
+                string last = File.ReadAllText(noted).Trim();
                 if (File.Exists(last)) args.AddRange(new[] {"--disc", disc = last});
             }
             if (disc == null) throw new ArgumentException("No disc image known yet: add --disc IMAGE, or start once without options and choose it");
@@ -210,42 +260,112 @@ class Launcher {
                 return 0;
             }
             if (interactive) {
+                if (data == null) {  // the first start: where do the files go?
+                    data = folder.Ask(null);
+                    if (data == null) return 0;
+                    CheckOwn(data);
+                    folder.Remember(data);
+                }
                 Directory.CreateDirectory(data);
-                File.WriteAllText(remembered, disc);
+                File.WriteAllText(Path.Combine(data, "disc.txt"), disc);
+                File.WriteAllText(Path.Combine(data, "About this folder.txt"), About);
+            }
+            if (!args.Contains("--direct")) logs = Path.Combine(data, "logs");  // from here on a failure is one of the setup
+            if (!named) {  // temporary files, those of the build tools and of the game included, stay in the one folder as well
+                Console.WriteLine("The game's files are in " + data);
+                if (interactive) Console.WriteLine("To move them, hold Shift while you start this program, or start it with --move.");
+                tmp = GameFolder.Temporary(data, out held);
+                Environment.SetEnvironmentVariable("TEMP", tmp);
+                Environment.SetEnvironmentVariable("TMP", tmp);
+                Environment.SetEnvironmentVariable("PSModuleAnalysisCachePath", Path.Combine(tmp, "modules"));
             }
             Directory.CreateDirectory(tmp);
             using (var resource = Assembly.GetExecutingAssembly().GetManifestResourceStream("Support"))
             using (var archive = new ZipArchive(resource)) archive.ExtractToDirectory(tmp);
             Environment.SetEnvironmentVariable("ENTHUSIA_DATA", data);
             string portable = Path.Combine(data, "cache", "portable");
-            if (!args.Contains("--direct")) {
+            // After a finished setup tools/tidy.py deletes the tools that only a setup needs, and says so in this file.
+            string tidied = Path.Combine(portable, "tidied.txt");
+            bool direct = args.Contains("--direct"), play = File.Exists(tidied);
+            // UTF-8 for all that Python reads and prints. In the old code page of Windows some letters of a folder's name stop the setup.
+            args.InsertRange(0, new[] {"-I", "-X", "utf8", "-B", Path.Combine(tmp, @"tools\desktop.py")});
+        start:
+            if (!direct) {
                 string powershell = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
                 // Modules of PowerShell 7 do not load in Windows PowerShell.
                 Environment.SetEnvironmentVariable("PSModulePath", Path.Combine(Path.GetDirectoryName(powershell), "Modules"));
-                int status = InstallTools(powershell, tmp, portable);
-                if (status != 0) throw new InvalidOperationException("The build tools could not be installed; see the messages above.");
+                string reason = Path.Combine(tmp, "reason.txt");
+                Environment.SetEnvironmentVariable("SETUP_REASON", reason);
+                int status = InstallTools(powershell, tmp, portable, play);
+                if (status != 0) throw new InvalidOperationException("The build tools could not be installed" +
+                    (File.Exists(reason) ? ": " + File.ReadAllText(reason) : " (PowerShell ended with code " + status + "); see the messages above."));
+                if (!play) File.Delete(tidied);  // only now, so that a finished game still starts when the tools could not be fetched
             }
             string python = Path.Combine(portable, @"python\python.exe");
-            if (!File.Exists(python)) throw new InvalidOperationException("The game is not prepared yet; run --prepare");
+            if (!File.Exists(python)) throw new InvalidOperationException(logs == null ? "The game is not prepared yet; run --prepare"
+                : "The build tools lack python.exe, although they were installed. A virus scanner may have removed it.");
             var path = new List<string>();
-            if (!args.Contains("--direct")) path.Add(CMakeBin(portable, tmp));
+            if (!direct && !play) path.Add(CMakeBin(portable, tmp.Contains("[") ? plain : tmp));
             foreach (string sub in new[] {@"llvm-mingw\bin", "ninja", "python"}) path.Add(Path.Combine(portable, sub));
             path.Add(Environment.SystemDirectory);
             Environment.SetEnvironmentVariable("PATH", String.Join(";", path));
             Environment.SetEnvironmentVariable("CXX", "clang++");
-            // UTF-8 for all that Python reads and prints. In the old code page of Windows some letters of a folder's name stop the setup.
-            args.InsertRange(0, new[] {"-I", "-X", "utf8", "-B", Path.Combine(tmp, @"tools\desktop.py")});
+            Environment.SetEnvironmentVariable("ENTHUSIA_TOOLS", play ? "tidied" : null);
             int code = Run(python, args, quiet);
-            if (code == 3 && interactive) MessageBox.Show("The game is already running. Close it before you start it again.", Title);
+            if (code == 8 && play && !direct) {  // NEED_TOOLS in tools/desktop.py, after an update for example
+                const string again = "The game has to be compiled again, because of an update or because its files changed. That needs about 115 MB of build tools from the internet.";
+                Console.WriteLine(again);
+                Console.WriteLine("progress 0.01 Downloading about 115 MB of build tools");
+                if (interactive && MessageBox.Show(again + "\n\nMemory card, keys and quick saves stay as they are.", Title, MessageBoxButtons.OKCancel) != DialogResult.OK) return 0;
+                play = false;
+                goto start;
+            }
+            if (code == 3 && interactive) {
+                MessageBox.Show("The game is already running. Close it before you start it again.", Title);
+                return code;
+            }
+            string told = code != 0 && interactive ? Told(logs, begun) : null;
+            if (told != null) MessageBox.Show(told + "\n\nThis is also in the newest file in " + logs + Elsewhere(told, named), Title);
             else if (code != 0 && interactive) MessageBox.Show("Enthusia Professional Racing stopped with an error. The console window and the logs folder in\n" +
                 data + "\nsay why.", Title);
             return code;
         } catch (Exception e) {
-            Console.Error.WriteLine("Error: " + e.Message);
-            if (interactive) MessageBox.Show(e.Message, Title);
+            string said = logs == null ? "Error: " + e.Message : Record(logs, e.Message + (Stopped(e) != null ? " " + Stopped(e) : ""));
+            Console.Error.WriteLine(said);
+            if (interactive || (args.Count == 1 && args[0] == "--move")) MessageBox.Show(said + Elsewhere(said, named), Title);
             return 1;
         } finally {
-            try { if (Directory.Exists(tmp)) Directory.Delete(tmp, true); } catch (IOException) {} catch (UnauthorizedAccessException) {}
+            if (held != null) held.Dispose();
+            foreach (string made in new[] {tmp, plain})
+                try { if (Directory.Exists(made)) Directory.Delete(made, true); } catch (IOException) {} catch (UnauthorizedAccessException) {}
         }
+    }
+
+    // A setup that stops for lack of space can go on elsewhere, unless somebody else chose the folder.
+    static string Elsewhere(string said, bool named) {
+        return named || !Regex.IsMatch(said, @"drive is full|MB are free on the drive|not enough free disk space|not enough space", RegexOptions.IgnoreCase) ? "" :
+            "\n\nTo move the game's files to another drive, hold Shift while you start this program.";
+    }
+
+    const string About = Title + "\r\n\r\nEverything of the game is in this folder: memory card, keys, quick saves, logs, the build tools and the compiled game.\r\n" +
+        "To remove the game, delete this folder. " + Files + ".txt beside it, or in %LOCALAPPDATA%, only says where the folder is.\r\n" +
+        "To move it, hold Shift while you start the program, or start the program with --move.\r\n";
+
+    // My other ports keep files of the same names, so the folder of one of them could pass for ours. The memory card tells them apart. (From my Kaido Racer port, b041408.)
+    static void CheckOwn(string data) {
+        if (Directory.Exists(data) && Directory.GetFiles(data, "*.ps2").Length > 0 && !File.Exists(Path.Combine(data, "Enthusia.ps2")))
+            throw new IOException("These are the files of another game:\n" + data);
+    }
+
+    static int Move(GameFolder folder, string from, string to) {
+        if (from == null || !Directory.Exists(from)) throw new IOException("There are no files of the game to move yet.");
+        GameFolder.CheckNotRunning(from);
+        bool ask = to == null;
+        if (ask && (to = folder.Ask(from)) == null) return 0;
+        CheckOwn(to);
+        to = folder.Move(from, to, Console.WriteLine);
+        Console.WriteLine("The game's files are in " + to);
+        if (ask) MessageBox.Show("The game's files are now in\n" + to + (Directory.Exists(from) ? "\n\nSome files could not be deleted and are still in\n" + from : ""), Title);
+        return 0;
     }
 }

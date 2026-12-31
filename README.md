@@ -40,9 +40,19 @@ Start it and choose your disc image. The first start builds the game, which took
 and needs about 390 MB, on Windows about 1 GB more for the tools. A Linux system without Clang, CMake, Ninja and the SDL2 development files,
 such as SteamOS, downloads 320 MB of build tools into the data folder; they take 1.5 GB there and change nothing in the system. If the data
 folder's path has characters such as `:` `,` `[` in it, the tools go to `~/.local/share/game-build-tools` instead, because CMake cannot work
-from such a place. If something fails, the newest file in the folder `logs` says why. Later starts go straight to the game. Changing to the other edition builds it again. Memory card, keys, quick saves and
-logs are kept in the data folder: `%LOCALAPPDATA%\EnthusiaRecomp`, `~/.local/share/EnthusiaRecomp` or
-`~/Library/Application Support/EnthusiaRecomp`.
+from such a place. If something fails, the newest file in the folder `logs` says why. Later starts go straight to the game. Changing to the other edition builds it again.
+
+**The data folder** holds everything of the game: memory card, keys, quick saves, logs, the build tools and the compiled game. Deleting it removes the game. The program says at the start where it is. From 1.0.3 on, the setup deletes
+at its end what only it needed. On Windows the compiler stays, because the game compiles vector programs that turn up while you play; when the game has to be compiled again, after an update or for the other edition, the program says so
+and downloads about 115 MB of build tools.
+
+- **Windows, from 1.0.3 on:** the first start asks for the folder, shows the free space of the drive and suggests `EnthusiaRecomp` beside the program. If you have played an older version, its folder stays in use: `%LOCALAPPDATA%\EnthusiaRecomp`.
+  To move it, hold Shift while you start the program, or start it with `--move`. A small file `EnthusiaRecomp.txt` in `%LOCALAPPDATA%` only notes the folder, so that a newer program finds it. `--where` lists where everything is.
+- **Linux:** `~/.local/share/EnthusiaRecomp`.
+- **macOS:** `~/Library/Application Support/EnthusiaRecomp`.
+- **RecompLauncher** keeps it in `recompdata` inside the game's folder.
+
+On Linux and macOS, `ENTHUSIA_DATA` or `--data-dir` names another folder.
 
 - **Keyboard:** the arrow keys or W A S D accelerate, brake and steer, and move through the menus. Space is the handbrake, E and Q change gear, Left Shift is
   the clutch, C changes the view, V switches the driving display, Escape pauses. In the menus Enter chooses and Escape goes back. For reverse, also with

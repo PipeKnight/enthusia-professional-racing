@@ -48,6 +48,10 @@ jobs:
       - name: Check the input that the Windows program hands on
         if: runner.os == 'Windows'
         run: python -B tests/windows_launcher.py
+      - name: Check where the Windows program puts its files
+        if: runner.os == 'Windows'
+        timeout-minutes: 10
+        run: python -B tests/windows_folder.py
       - name: Check the RecompLauncher profile
         if: runner.os == 'Linux'
         run: |
@@ -83,7 +87,11 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           mount="$RUNNER_TEMP/epr-dmg"
-          hdiutil attach -quiet -readonly -nobrowse -mountpoint "$mount" local/packages/Enthusia-macOS-arm64.dmg
+          for left in 2 1 0; do  # GitHub's Mac now and then refuses it once
+            hdiutil attach -readonly -nobrowse -mountpoint "$mount" local/packages/Enthusia-macOS-arm64.dmg && break
+            test "$left" != 0 || exit 1
+            sleep 5
+          done
           trap 'hdiutil detach -quiet "$mount"' EXIT
           diff -r "$mount/Enthusia.app" local/check/Enthusia.app
           # The entry program is the only compiled file; the player's Mac compiles the rest.
@@ -93,14 +101,13 @@ jobs:
           otool -l "$compiled" | grep -A4 LC_BUILD_VERSION
           test "$(otool -l "$compiled" | awk '/LC_BUILD_VERSION/ {found=1} found && $1 == "minos" {print $2; exit}')" = 15.0
           test "$(plutil -extract LSMinimumSystemVersion raw "$mount/Enthusia.app/Contents/Info.plist")" = 15.0
-      - name: Install the player's own build tools (Windows)
+      - name: Install the player's own build tools with the finished EXE, marked as downloaded (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $tools = "$env:RUNNER_TEMP\epr-tools"
-          $env:PSModulePath = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\Modules"
-          powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File local/check/support/portable.ps1 -Dir $tools
+          python -B tests/windows_first_setup.py local/packages/Enthusia-Windows-x64.exe "$env:RUNNER_TEMP\epr-data"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $tools = "$env:RUNNER_TEMP\epr-data\cache\portable"
           "$tools\llvm-mingw\bin", "$tools\cmake\bin", "$tools\ninja" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
       - name: Build and run the packaged runtime with a made-up program (Linux, macOS)
         if: runner.os != 'Windows'
@@ -109,7 +116,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          & "$env:RUNNER_TEMP\epr-tools\python\python.exe" -B tools/check_package.py local/check/support
+          & "$env:RUNNER_TEMP\epr-data\cache\portable\python\python.exe" -B tools/check_package.py local/check/support
       - uses: actions/upload-artifact@v7
         with:
           name: Enthusia-${{ runner.os }}-${{ runner.arch }}

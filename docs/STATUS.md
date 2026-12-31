@@ -1293,3 +1293,16 @@ controller's way works beside it. After a quick save from an earlier version, wi
 front wheels turned far at 88 km/h.
 
 `ps2usbwheeltest` checks both wheels, both sockets and the changes between quick saves without a disc. Not tried: a real wheel, a race for two players with one, and the game's own menu for wheels. Force feedback stays off.
+
+## 2026-12-31 · The folder of the game on Windows, less space, and setups that say why they failed
+
+Taken over from my Rumble Racing port, where the choice of the folder and the clean-up come from my The Fast and the Furious port and the reasons of a failure from my WRC: Rally Evolved port:
+
+- `packaging/GameFolder.cs`: the first start on Windows asks for the folder, and `--move` or Shift moves an installation. `tests/windows_folder.py` presses the buttons of the real windows with a made-up game. It passed under Wine: first start,
+  moving on one drive and to another, a move that is cut off, folders that cannot be used, the folder of another port, a setup that fails.
+- `tools/tidy.py`: after the setup, whatever only the setup needed is deleted, once the game has started without it. On Linux, with each of the two real discs, the build's folder shrank from 340 to 54 MB and the game started afterwards. A race
+  start with this build and no prepared vector program gave the same 16 pictures as a build that was not cleaned. How much stays on Windows is not measured for this game.
+- `tools/failure.py`: a setup that fails ends with its reason and the first error of the build, on the screen and in the newest `.log`.
+- `forget_old_places()` in `tools/build.py`: a setup that was broken off goes on when another copy of CMake runs than the last time.
+
+`tests/windows_first_setup.py` sets the finished EXE up on GitHub's Windows with the real build tools, cleans them, compiles with what stays, and breaks a build off twice. Not tried: a whole setup with the disc on Windows, and moving a real installation.
