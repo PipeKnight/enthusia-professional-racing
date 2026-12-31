@@ -1301,7 +1301,7 @@ Taken over from my Rumble Racing port, where the choice of the folder and the cl
 - `packaging/GameFolder.cs`: the first start on Windows asks for the folder, and `--move` or Shift moves an installation. `tests/windows_folder.py` presses the buttons of the real windows with a made-up game. It passed under Wine: first start,
   moving on one drive and to another, a move that is cut off, folders that cannot be used, the folder of another port, a setup that fails.
 - `tools/tidy.py`: after the setup, whatever only the setup needed is deleted, once the game has started without it. On Linux, with each of the two real discs, the build's folder shrank from 340 to 54 MB and the game started afterwards. A race
-  start with this build and no prepared vector program gave the same 16 pictures as a build that was not cleaned. How much stays on Windows is not measured for this game.
+  start with this build and no prepared vector program gave the same 16 pictures as a build that was not cleaned. With the Windows program under Wine and the US disc, 80 MB of the build's folder stay, and the build tools shrink from 873 to 361 MB.
 - `tools/failure.py`: a setup that fails ends with its reason and the first error of the build, on the screen and in the newest `.log`.
 - `forget_old_places()` in `tools/build.py`: a setup that was broken off goes on when another copy of CMake runs than the last time.
 
@@ -1335,4 +1335,18 @@ Not tested with the finished files: a race on a real Windows PC, macOS with a di
 ## 2026-12-31 · The full picture can be switched off
 
 The full picture stays on without any setting. `patches/full-picture-switch.patch` adds "Full picture" to F1, Display settings. It changes with the next picture the game shows, and `full_picture = off` in `keys.ini` keeps the choice. With real keys in a race on
-an NVIDIA card (Linux, 2x) it was switched off, on and off again, and the next start kept it. `ps2fullpicturetest` switches it with made-up drawing, `ps2displaysettingstest` checks the line and the setting. Not tried: the switch on Windows and macOS.
+an NVIDIA card (Linux, 2x) it was switched off, on and off again, and the next start kept it. `ps2fullpicturetest` switches it with made-up drawing, `ps2displaysettingstest` checks the line and the setting. The finished Windows program under Wine switched it off with real keys too, and its next start kept it. Not tried: the switch on a real Windows PC and on macOS.
+
+## 2026-12-31 · The finished files of 1.0.3
+
+The [workflow](../.github/workflows/packages.yml) built the files of 1.0.3 from commit bb749ab. Before the release I checked:
+
+- **All six files** fit their checksums and hold the same 305 support files on all three systems.
+- **The EXE under Wine** did a whole setup with the US disc, about an hour on a very busy computer, and started the game. F1, Display settings switched the full picture off, and the next start kept it. The EXE also accepted both discs, began
+  both setups, and refused another game's disc and a file that is no disc.
+- **The clean-up of the Windows build tools** goes by the marks of the installer, which Wine's PowerShell does not write, so in that setup the tools stayed whole. With the marks put in place in a copy of the tools, the packaged `tidy.py` deleted
+  CMake, Ninja and the unneeded parts of the compiler, and the rest still compiled a program that ran. On GitHub's Windows, where the installer itself writes the marks, `tests/windows_first_setup.py` checks the same.
+- **The AppImage as an update over 1.0.2**, with each of the two discs: memory card and quick saves stayed the same, and a quick save of 1.0.2 loaded. The changed `keys.ini` and the remembered disc of the US installation were kept.
+- **The Linux package** with the European disc: a whole setup, a start with every setting for RecompLauncher, 50 and 60 Hz with quick saves of their own, and a second start, which said that the game is already running.
+
+Not tested with the finished files: a race, a real Windows PC with the disc, moving a real installation, macOS with a disc, a real steering wheel, SteamOS, AMD and Intel cards.
