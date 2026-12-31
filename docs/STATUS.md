@@ -1129,3 +1129,17 @@ The change for the FXC compiler needs Windows with Direct3D 12 and without DXC. 
 Python reads and prints in the old code page of Windows, and the translator writes the names of its files in UTF-8. So some letters in the path of the data folder, such as a
 user's name, can stop the setup. My Rumble Racing port has the same lines: its setup failed on a real Windows in a folder with "Ł И" in its name and finished with this change,
 which I took over unchanged. Every part of the setup now uses UTF-8, and the package test runs in such a folder. For this game it has not run on Windows yet.
+
+## 2026-12-31 · Release 1.0.2
+
+Version 1.0.2 was built by the [workflow](../.github/workflows/packages.yml) from commit 2126f8b and published on 31 December 2026. A first build from commit c47d5f6 went through the whole check. Then the change for letters in the
+folder's name came in, and the new files were checked again where it matters:
+
+- **All six files** fit their checksums and hold the same runtime sources and tools on all three systems. Apart from the date, the second build differs from the first only in the UTF-8 switch for the setup.
+- **The EXE under Wine** in a folder with "Ł Ж" in its name: the first build stopped at those letters, the second finished the setup with the real disc and started the game.
+- **The AppImage as an update over 1.0.1**, US disc: memory card, quick save, a changed `keys.ini` and the remembered disc stayed the same, and the quick save loaded.
+- **Only the first build:** setup on Linux with the European disc and a start with every setting for RecompLauncher; starts at 50 and at 60 Hz, each with quick saves of its own; a second start, which said that the game is already
+  running; Driving Revolution, stage 1, at 60 Hz with the European disc, driven with the inputs from the US disc; a race with the setting off, with 100 of 100 pictures and the sound as before; the EXE under Wine, which accepts both discs,
+  begins both setups and refuses others.
+
+Not tested with the finished files: a race on a real Windows PC, macOS with a disc, SteamOS, AMD and Intel cards, and playing by hand.
