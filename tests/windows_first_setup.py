@@ -22,7 +22,7 @@ import time
 
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[1] / "tools")]
 import failure  # noqa: E402
-from launcher_zip import launcher_zip  # noqa: E402
+from launcher_zip import open_zip  # noqa: E402
 from test_tools import sectors  # noqa: E402
 import tidy  # noqa: E402
 
@@ -115,7 +115,7 @@ def cleaned(exe, data, folder):
     portable, faults = data / "cache/portable", []
     there = [portable / name for name in TOOLS]
     system = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0"
-    with launcher_zip(exe.read_bytes()) as archive:
+    with open_zip(exe) as archive:
         archive.extract("portable.ps1", folder)
 
     def install(*more):  # as packaging/Launcher.cs does it; the modules of PowerShell 7 do not load in Windows PowerShell

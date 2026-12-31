@@ -247,6 +247,28 @@ class Player(unittest.TestCase):
                 result = subprocess.run([sys.executable, "-I", "-B", ROOT / name, "--help"], capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_the_tests_for_windows_find_every_name_they_use(self):
+        """They run on Windows only, so a missing name would show there first. Each is loaded here, and what it takes from this project's modules has to be there."""
+        files = sorted((ROOT / "tests").glob("windows_*.py"))
+        self.assertGreater(len(files), 2)
+        code = "import runpy,sys"
+        if os.name != "nt":  # stand-ins for what only Windows has; subprocess has to be loaded before them
+            code += ",ctypes,subprocess;from unittest import mock;ctypes.WinDLL=ctypes.windll=mock.MagicMock();ctypes.WINFUNCTYPE=ctypes.CFUNCTYPE;sys.modules['msvcrt']=mock.MagicMock()"
+        code += ";runpy.run_path(sys.argv[1],run_name='loaded')"
+        own = {path.stem for folder in ("tests", "tools") for path in (ROOT / folder).glob("*.py")}
+        for path in files:
+            with self.subTest(path.name), mock.patch.object(sys, "path", [str(ROOT / "tests"), str(ROOT / "tools"), *sys.path]):
+                done = subprocess.run([sys.executable, "-B", "-c", code, path], env=dict(os.environ, SystemRoot=os.environ.get("SystemRoot", "C:/Windows")), stdin=subprocess.DEVNULL, capture_output=True, text=True)
+                self.assertEqual(done.returncode, 0, done.stderr[-600:])
+                tree = ast.parse(path.read_text(encoding="utf-8"))
+                taken = {alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names} & own
+                for node in ast.walk(tree):
+                    if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id in taken:
+                        self.assertTrue(hasattr(__import__(node.value.id), node.attr), f"line {node.lineno}: {node.value.id}.{node.attr}")
+                    if isinstance(node, ast.ImportFrom) and node.module in own:
+                        for alias in node.names:
+                            self.assertTrue(hasattr(__import__(node.module), alias.name), f"line {node.lineno}: {node.module}.{alias.name}")
+
     def test_the_version_stands_in_one_place(self):
         import package
         for name in ("Launcher.cs", "appdata.xml"):
