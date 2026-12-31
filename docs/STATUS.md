@@ -1337,9 +1337,9 @@ Not tested with the finished files: a race on a real Windows PC, macOS with a di
 The full picture stays on without any setting. `patches/full-picture-switch.patch` adds "Full picture" to F1, Display settings. It changes with the next picture the game shows, and `full_picture = off` in `keys.ini` keeps the choice. With real keys in a race on
 an NVIDIA card (Linux, 2x) it was switched off, on and off again, and the next start kept it. `ps2fullpicturetest` switches it with made-up drawing, `ps2displaysettingstest` checks the line and the setting. The finished Windows program under Wine switched it off with real keys too, and its next start kept it. Not tried: the switch on a real Windows PC and on macOS.
 
-## 2026-12-31 · The finished files of 1.0.3
+## 2026-12-31 · Release 1.0.3
 
-The [workflow](../.github/workflows/packages.yml) built the files of 1.0.3 from commit bb749ab. Before the release I checked:
+The [workflow](../.github/workflows/packages.yml) built the files of 1.0.3 from commit bb749ab. They were published on 31 December 2026. Before the release I checked:
 
 - **All six files** fit their checksums and hold the same 305 support files on all three systems.
 - **The EXE under Wine** did a whole setup with the US disc, about an hour on a very busy computer, and started the game. F1, Display settings switched the full picture off, and the next start kept it. The EXE also accepted both discs, began
