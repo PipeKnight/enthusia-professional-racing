@@ -1,0 +1,298 @@
+The full picture can be switched off while the game runs: F1, Display settings, "Full picture"
+
+By PipeKnight. The program offers it with PS2_FULL_PICTURE=1 (full-picture.patch) and it starts switched on; the choice stands in keys.ini as
+full_picture = off. It counts with the next picture that the game shows. Where the program does not offer it, the line says so.
+Tests: ps2displaysettingstest and ps2fullpicturetest.
+
+diff --git a/host/display_settings.hpp b/host/display_settings.hpp
+--- a/host/display_settings.hpp
++++ b/host/display_settings.hpp
+@@ -55,6 +55,7 @@
+ struct Values {
+     int vsync = -1;           // 1 on, 0 off, -1 no line
+     bool less_lag = false, show_speed = false;
++    bool full_picture = true;  // counts only where the program offers it (PS2_FULL_PICTURE=1)
+     Size window;              // 0x0: no line
+ };
+ 
+@@ -66,15 +67,16 @@
+         else if (!parse(value, v.window)) problem = "window_size is a size such as 1280x960, ignored";
+         return true;
+     }
+-    if (name != "vsync" && name != "lesslag" && name != "showspeed") return false;
++    if (name != "vsync" && name != "lesslag" && name != "showspeed" && name != "fullpicture") return false;
+     if (name == "vsync" && value == "auto") {
+         v.vsync = -1;
+         return true;
+     }
+     const bool on = value == "on" || value == "1", off = value == "off" || value == "0";
+-    if (!on && !off) problem = (name == "vsync" ? "vsync" : name == "lesslag" ? "less_lag" : "show_speed") + std::string(" is on or off, ignored");
++    if (!on && !off) problem = (name == "vsync" ? "vsync" : name == "lesslag" ? "less_lag" : name == "fullpicture" ? "full_picture" : "show_speed") + std::string(" is on or off, ignored");
+     else if (name == "vsync") v.vsync = on;
+     else if (name == "lesslag") v.less_lag = on;
++    else if (name == "fullpicture") v.full_picture = on;
+     else v.show_speed = on;
+     return true;
+ }
+@@ -102,9 +104,9 @@
+ // The lines of the "Display settings" page and the help below them, each at most kPageChars letters
+ enum class State { live, locked, unavailable };  // locked: set from outside for this run
+ struct Shown {
+-    bool vsync = true, less_lag = false, show_speed = false;
++    bool vsync = true, less_lag = false, show_speed = false, full_picture = false;
+     Size window;
+-    State vsync_state = State::live, lag_state = State::live, window_state = State::live;
++    State vsync_state = State::live, lag_state = State::live, window_state = State::live, full_state = State::live;
+ };
+ constexpr int kPageChars = 48;
+ 
+@@ -118,6 +120,7 @@
+ inline std::string vsync_line(const Shown &s) { return line("VSync", word(s.vsync), s.vsync_state); }
+ inline std::string lag_line(const Shown &s) { return line("Less input lag", word(s.less_lag), s.lag_state); }
+ inline std::string speed_line(const Shown &s) { return line("Show speed", word(s.show_speed), State::live); }
++inline std::string full_line(const Shown &s) { return line("Full picture", word(s.full_picture), s.full_state); }
+ inline std::string window_line(const Shown &s) { return line("Window size", text(s.window), s.window_state); }
+ 
+ inline const char *help(State state, const char *live, const char *unavailable = "") {
+@@ -125,6 +128,7 @@
+ }
+ inline const char *vsync_help(const Shown &s) { return help(s.vsync_state, "Off: less delay, but the picture may tear.", "This system offers nothing else."); }
+ inline const char *lag_help(const Shown &s) { return help(s.lag_state, "Less input lag; can cost speed on slow PCs."); }
++inline const char *full_help(const Shown &s) { return help(s.full_state, "Off: as on a TV. Shows when the game goes on.", "This game has no use for it."); }
+ inline const char *speed_help() { return "Pictures a second in the corner: now / full."; }
+ inline const char *window_help(const Shown &s) { return help(s.window_state, "It changes at once.", "Only when the game does not fill the screen."); }
+ 
+diff --git a/host/keymap.cpp b/host/keymap.cpp
+--- a/host/keymap.cpp
++++ b/host/keymap.cpp
+@@ -507,6 +507,9 @@
+         "\n# The size of the window when the game does not fill the screen. The quick menu (F1) writes it here. PS2_WINDOW_SIZE, when it is\n"
+         "# set, wins over this line.\n"
+         "# window_size = 1280x960\n"
++        "\n# The full picture, for a game that shrinks its picture into half the lines for the television: on shows the picture from before that\n"
++        "# step, off the lines a television got. The quick menu (F1) writes it here. It counts only where the program offers it.\n"
++        "# full_picture = off\n"
+         "\n# The pictures a second in the corner of the picture: on or off. The quick menu (F1) writes it here.\n"
+         "# show_speed = on\n"
+         "\n# Text, icons and menus drawn at the console's own size, when the inner resolution is above 1: soft (plain bilinear, as\n"
+diff --git a/host/quickmenu.cpp b/host/quickmenu.cpp
+--- a/host/quickmenu.cpp
++++ b/host/quickmenu.cpp
+@@ -243,8 +243,8 @@
+ }
+ 
+ // --- the page "Display settings": one line per setting, "Back", and below them what the highlighted one does ---
+-constexpr Command kDisplayRows[] = {Command::fullscreen, Command::window_size, Command::vsync, Command::less_lag, Command::show_speed};
+-constexpr int kDisplayRowCount = 5;
++constexpr Command kDisplayRows[] = {Command::fullscreen, Command::window_size, Command::full_picture, Command::vsync, Command::less_lag, Command::show_speed};
++constexpr int kDisplayRowCount = 6;
+ 
+ bool Menu::back() {
+     if (display_page_) {
+@@ -493,9 +493,9 @@
+ 
+ void Menu::draw_display(int window_width, int window_height, const Values &values, Picture &out) {
+     const display_settings::Shown &d = values.display;
+-    const std::string rows[kDisplayRowCount + 1] = {std::string("Full screen:  < ") + (values.fullscreen ? "on" : "off") + " >", display_settings::window_line(d), display_settings::vsync_line(d),
++    const std::string rows[kDisplayRowCount + 1] = {std::string("Full screen:  < ") + (values.fullscreen ? "on" : "off") + " >", display_settings::window_line(d), display_settings::full_line(d), display_settings::vsync_line(d),
+                                                     display_settings::lag_line(d), display_settings::speed_line(d), "Back"};
+-    const char *const helps[kDisplayRowCount + 1] = {"The key F11 does the same.", display_settings::window_help(d), display_settings::vsync_help(d), display_settings::lag_help(d),
++    const char *const helps[kDisplayRowCount + 1] = {"The key F11 does the same.", display_settings::window_help(d), display_settings::full_help(d), display_settings::vsync_help(d), display_settings::lag_help(d),
+                                                      display_settings::speed_help(), ""};
+     const int pad = 8, bar_pad = 5, bar_h = 14, count = kDisplayRowCount + 1;
+     const int units_w = 2 * pad + 2 * bar_pad + display_settings::kPageChars * 6, units_h = pad + 14 + 6 + count * bar_h + 5 + 6 + 11 + 8 + pad;
+diff --git a/host/quickmenu.hpp b/host/quickmenu.hpp
+--- a/host/quickmenu.hpp
++++ b/host/quickmenu.hpp
+@@ -19,7 +19,7 @@
+ enum class Command {
+     none, resume, save, load, look, format, scale, sharp_2d, reset_picture, fullscreen, headroom, analog, start_page, wheel, keys, quit,
+     wheel_all, wheel_line, wheel_back,  // the page "Steering wheel" (wheel.hpp)
+-    display_page, window_size, vsync, less_lag, show_speed,  // the page Display settings (display_settings.hpp)
++    display_page, window_size, full_picture, vsync, less_lag, show_speed,  // the page Display settings (display_settings.hpp)
+     change_keys,   // the main menu's entry that opens the keys page (the menu switches page by itself)
+     key_edit,      // keys page: the highlighted line waits for a key (capturing() is true from now on)
+     stick_preset, stick_dead, stick_response, trigger_start, trigger_end, analog_defaults, analog_back,  // the page "Sticks and triggers"
+diff --git a/host/window.cpp b/host/window.cpp
+--- a/host/window.cpp
++++ b/host/window.cpp
+@@ -757,6 +757,7 @@
+     g_keys.look = g_look;
+     if ((g_gpu_present || g_renderer) && !g_vsync_locked && g_keys.display.vsync >= 0) set_vsync(g_keys.display.vsync == 1);  // the file was changed while the game runs
+     if (!g_lag_locked) ps2::set_picture_queue(display_settings::picture_queue(g_keys.display.less_lag));
++    ps2::set_full_picture(g_keys.display.full_picture);
+     ps2::set_video_options(static_cast<std::uint32_t>(g_look));
+     remember_keys_time();
+     std::fprintf(stderr, "[keys] %s: %s%zu problem%s; mouse stick %s\n", g_keys_path.c_str(), have ? "read, " : "defaults, ", problems.size(),
+@@ -1338,6 +1339,8 @@
+     s.vsync = vsync_now();
+     s.vsync_state = display_settings::vsync_state(g_vsync_locked, s.vsync, vsync_off_offered());
+     s.show_speed = g_keys.display.show_speed;
++    s.full_picture = ps2::full_picture();
++    s.full_state = ps2::full_picture_offered() ? display_settings::State::live : display_settings::State::unavailable;
+     s.less_lag = ps2::picture_queue() < display_settings::kUsualQueue;
+     s.lag_state = g_lag_locked ? display_settings::State::locked : display_settings::State::live;
+     SDL_GetWindowSize(g_window, &s.window.w, &s.window.h);
+@@ -1792,6 +1795,12 @@
+         save_display("lesslag", "less_lag", display_settings::word(g_keys.display.less_lag));
+         break;
+     case Command::window_size: step_window_size(step); break;
++    case Command::full_picture:
++        if (!ps2::full_picture_offered()) break;
++        g_keys.display.full_picture = !g_keys.display.full_picture;
++        ps2::set_full_picture(g_keys.display.full_picture);
++        save_display("fullpicture", "full_picture", display_settings::word(g_keys.display.full_picture));
++        break;
+     case Command::show_speed:
+         g_keys.display.show_speed = !g_keys.display.show_speed;
+         save_display("showspeed", "show_speed", display_settings::word(g_keys.display.show_speed));
+@@ -2831,6 +2840,7 @@
+         SDL_SetHint(SDL_HINT_RENDER_VSYNC, display_settings::tears(mode) ? "0" : "1");
+     }
+     if (!g_lag_locked) ps2::set_picture_queue(display_settings::picture_queue(g_keys.display.less_lag));
++    ps2::set_full_picture(g_keys.display.full_picture);
+     g_size_locked = !ps2::os::env("PS2_WINDOW_SIZE").empty();
+     SDL_Rect screen{};
+     if (SDL_GetDisplayUsableBounds(0, &screen) != 0) screen = {};
+diff --git a/runtime/include/ps2/system.hpp b/runtime/include/ps2/system.hpp
+--- a/runtime/include/ps2/system.hpp
++++ b/runtime/include/ps2/system.hpp
+@@ -167,6 +167,10 @@
+ // How many pictures may wait to be drawn while the emulation goes on: 0 to 2. 2 unless PS2_PICTURE_QUEUE or the window (Less input lag) says less.
+ void set_picture_queue(int waiting);
+ int picture_queue();
++// The player's choice while the game runs, for a program that offers the full picture (PS2_FULL_PICTURE=1): off shows the fields as a television did.
++void set_full_picture(bool on);
++bool full_picture();
++bool full_picture_offered();
+ std::uint32_t picture_frame();  // the emulation frame of the picture render_pending is presenting now
+ enum class Rendered { idle, presented, busy };
+ Rendered render_pending(bool surface, const std::function<void(const std::uint32_t *rgba, std::uint32_t width, std::uint32_t height)> &copy,
+diff --git a/runtime/src/gs/full_picture.hpp b/runtime/src/gs/full_picture.hpp
+--- a/runtime/src/gs/full_picture.hpp
++++ b/runtime/src/gs/full_picture.hpp
+@@ -28,7 +28,7 @@
+     };
+     enum class Found { nothing, whole, gone };  // gone: the field buffer now holds something else
+ 
+-    static bool on() {
++    static bool on() {  // the program offers it; the player's choice (ps2::set_full_picture) is asked in gs.cpp
+         static const char *value = std::getenv("PS2_FULL_PICTURE");
+         static const bool set = value && *value && std::strcmp(value, "0") != 0;
+         return set;
+diff --git a/runtime/src/gs/gs.cpp b/runtime/src/gs/gs.cpp
+--- a/runtime/src/gs/gs.cpp
++++ b/runtime/src/gs/gs.cpp
+@@ -867,7 +867,7 @@
+ }
+ 
+ // PS2_FULL_PICTURE (full_picture.hpp). Only the thread that draws uses it.
+-static const bool g_full_on = FullPicture::on();
++static bool g_full_on = FullPicture::on();  // follows full_picture_wanted() with the next picture that is shown
+ static FullPicture g_full_picture;
+ static std::vector<std::uint32_t> g_full_pixels;  // the kept picture, when the software renderer makes the pictures
+ 
+@@ -907,6 +907,11 @@
+ }
+ 
+ static void full_shown(const DisplayRegs &r) {
++    if (const bool on = FullPicture::on() && full_picture_wanted().load(std::memory_order_relaxed); on != g_full_on) {
++        g_full_on = on;
++        if (!on) full_forget();
++        std::fprintf(stderr, "[gs] full picture %s from now on\n", on ? "on" : "off");
++    }
+     if (!g_full_on) return;
+     const int circuit = (r.pmode & 2u) ? 1 : 0;
+     const std::uint64_t fb = r.dispfb[circuit], disp = r.display[circuit];
+@@ -2297,6 +2302,11 @@
+ 
+ std::uint32_t present_frame() { return g_present_frame; }
+ 
++std::atomic<bool> &full_picture_wanted() {
++    static std::atomic<bool> wanted{true};
++    return wanted;
++}
++
+ // Each waiting picture is one more between a press and the screen when drawing is slower than the game. PS2_PICTURE_QUEUE=0..2, else 2.
+ std::atomic<std::uint32_t> &picture_queue() {
+     static std::atomic<std::uint32_t> waiting = [] {
+diff --git a/runtime/src/gs/gs.hpp b/runtime/src/gs/gs.hpp
+--- a/runtime/src/gs/gs.hpp
++++ b/runtime/src/gs/gs.hpp
+@@ -133,6 +133,7 @@
+ void flush_and_wait();
+ void post_present();
+ std::atomic<std::uint32_t> &picture_queue();
++std::atomic<bool> &full_picture_wanted();
+ std::uint32_t present_frame();  // the emulation frame the picture that is being presented belongs to (drawing thread)
+ Rendered render_pending(const std::function<void(const DisplayRegs &)> &on_present, double budget_ms);
+ double gpu_busy_ms();
+diff --git a/runtime/src/system.cpp b/runtime/src/system.cpp
+--- a/runtime/src/system.cpp
++++ b/runtime/src/system.cpp
+@@ -1433,6 +1433,12 @@
+ void post_present() { gs::post_present(); }
+ void set_picture_queue(int waiting) { gs::picture_queue() = static_cast<std::uint32_t>(std::clamp(waiting, 0, 2)); }
+ int picture_queue() { return static_cast<int>(gs::picture_queue().load()); }
++void set_full_picture(bool on) { gs::full_picture_wanted().store(on); }
++bool full_picture() { return full_picture_offered() && gs::full_picture_wanted().load(); }
++bool full_picture_offered() {
++    static const std::string value = os::env("PS2_FULL_PICTURE");
++    return !value.empty() && value != "0";
++}
+ std::uint32_t picture_frame() { return gs::present_frame(); }
+ 
+ Rendered render_pending(bool surface, const std::function<void(const std::uint32_t *, std::uint32_t, std::uint32_t)> &copy,
+diff --git a/tests/display_settings.cpp b/tests/display_settings.cpp
+--- a/tests/display_settings.cpp
++++ b/tests/display_settings.cpp
+@@ -33,9 +33,10 @@
+     check(read("vsync", "on", v, problem) && present_mode("", v) == "vsync" && !tears("vsync"), "on is the program's own mode that does not tear");
+     check(read("showspeed", "1", v, problem) && v.show_speed && read("windowsize", "800x600", v, problem) && v.window == Size{800, 600} && problem.empty(), "speed and size");
+     check(!v.less_lag && picture_queue(v.less_lag) == 2 && read("lesslag", "on", v, problem) && v.less_lag && picture_queue(true) == 0 && problem.empty(), "less lag: off at first, then no picture waits");
+-    for (const char *name : {"vsync", "lesslag", "showspeed", "windowsize"}) {
++    check(v.full_picture && read("fullpicture", "off", v, problem) && !v.full_picture && problem.empty(), "full picture: on without a line");
++    for (const char *name : {"vsync", "lesslag", "showspeed", "windowsize", "fullpicture"}) {
+         problem.clear();
+-        check(read(name, "maybe", v, problem) && !problem.empty() && v.vsync == 1 && v.less_lag && v.show_speed && v.window == Size{800, 600}, "an unknown value changes nothing and is reported");
++        check(read(name, "maybe", v, problem) && !problem.empty() && v.vsync == 1 && v.less_lag && v.show_speed && !v.full_picture && v.window == Size{800, 600}, "an unknown value changes nothing and is reported");
+     }
+     Values autos = v;
+     check(read("vsync", "auto", autos, problem) && read("windowsize", "auto", autos, problem) && autos.vsync == -1 && autos.window == Size{}, "auto is the same as no line");
+@@ -47,6 +48,7 @@
+     Shown s2;
+     s2.window = own;
+     check(vsync_line(s2) == "VSync:  < on >" && lag_line(s2) == "Less input lag:  < off >" && speed_line(s2) == "Show speed:  < off >" && window_line(s2) == "Window size:  < 960x720 >", "lines that can be changed");
++    check(full_line(s2) == "Full picture:  < off >", "the full picture can be changed");
+     check(std::string(lag_help(s2)) == "Less input lag; can cost speed on slow PCs.", "the price of less lag is beside it");
+     s2.vsync_state = vsync_state(false, true, false);
+     s2.window_state = State::unavailable;
+@@ -56,8 +58,8 @@
+     s2.window_state = s2.lag_state = State::locked;
+     check(vsync_line(s2) == "VSync: off" && lag_line(s2) == "Less input lag: off" && std::string(lag_help(s2)) == "Set at the start, outside this menu.", "locked lines");
+     for (const State state : {State::live, State::locked, State::unavailable}) {
+-        s2.vsync_state = s2.lag_state = s2.window_state = state;
+-        for (const std::string &l : {vsync_line(s2), lag_line(s2), speed_line(s2), window_line(s2), std::string(vsync_help(s2)), std::string(lag_help(s2)), std::string(speed_help()), std::string(window_help(s2))})
++        s2.vsync_state = s2.lag_state = s2.window_state = s2.full_state = state;
++        for (const std::string &l : {vsync_line(s2), lag_line(s2), speed_line(s2), window_line(s2), full_line(s2), std::string(full_help(s2)), std::string(vsync_help(s2)), std::string(lag_help(s2)), std::string(speed_help()), std::string(window_help(s2))})
+             check(static_cast<int>(l.size()) <= kPageChars, "a line fits on the page");
+     }
+     std::printf(failed ? "%d checks FAILED\n" : "display settings: all checks passed\n", failed);
+diff --git a/tests/full_picture.cpp b/tests/full_picture.cpp
+--- a/tests/full_picture.cpp
++++ b/tests/full_picture.cpp
+@@ -121,6 +121,14 @@
+     g_options.pal = true, g_shown = 512, screen(kField), halves();  // 50 Hz: the same 448 lines in fields of 256
+     { Shrink k; k.ratio = 175, k.odd = 1; picture(19), shrink(k); check(whole(19), "European disc: 448 lines from fields of 256"); }
+     { Shrink k; picture(20), shrink(k); check(!whole(20), "512 lines from a picture that has 448 is another picture"); }
++    g_options.pal = false, g_shown = 448, screen(kField), halves();
++    fresh(21);
++    set_full_picture(false);
++    check(!whole(21) && halves(), "switched off while the game runs: the field is shown at once");
++    { Shrink k; picture(22), shrink(k); check(!whole(22) && halves(), "and it stays so with the next picture"); }
++    set_full_picture(true), halves();
++    fresh(23);
++    check(full_picture() && full_picture_offered(), "switched on again: the whole picture is back");
+     std::printf("full picture test: %d checks, %d failed\n", g_checks, g_failed);
+     return g_failed != 0;
+ }

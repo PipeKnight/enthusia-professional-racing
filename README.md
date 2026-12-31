@@ -77,7 +77,7 @@ On Linux and macOS, `ENTHUSIA_DATA` or `--data-dir` names another folder.
   All six buttons are free for the other actions then.
 - `--controls wheel` is for a steering wheel. **Set it up** with F6, or F1, Steering wheel (from 1.0.3): the page lists every action of the game and asks for one after the other, or for a single line. Enter asks,
   Space skips, Delete empties a line. A third pedal works as the clutch. Before 1.0.3 the steps stood only in the window's title and left out the gears.
-- **Display settings** (F1, from 1.0.3): window size, VSync, less input lag, speed in the title. They count at once and are remembered.
+- **Display settings** (F1, from 1.0.3): window size, the full picture (off: half the lines, as on a television), VSync, less input lag, speed in the title. They count at once and are remembered.
 - `--help` lists every option.
 
 ## Developing

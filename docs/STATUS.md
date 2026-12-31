@@ -1331,3 +1331,8 @@ folder's name came in, and the new files were checked again where it matters:
   begins both setups and refuses others.
 
 Not tested with the finished files: a race on a real Windows PC, macOS with a disc, SteamOS, AMD and Intel cards, and playing by hand.
+
+## 2026-12-31 · The full picture can be switched off
+
+The full picture stays on without any setting. `patches/full-picture-switch.patch` adds "Full picture" to F1, Display settings. It changes with the next picture the game shows, and `full_picture = off` in `keys.ini` keeps the choice. With real keys in a race on
+an NVIDIA card (Linux, 2x) it was switched off, on and off again, and the next start kept it. `ps2fullpicturetest` switches it with made-up drawing, `ps2displaysettingstest` checks the line and the setting. Not tried: the switch on Windows and macOS.
