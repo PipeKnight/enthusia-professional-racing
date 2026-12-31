@@ -413,7 +413,7 @@ diff --git a/tests/usb_wheel.cpp b/tests/usb_wheel.cpp
 new file mode 100644
 --- /dev/null
 +++ b/tests/usb_wheel.cpp
-@@ -0,0 +1,157 @@
+@@ -0,0 +1,180 @@
 +// The emulated USB wheel (runtime/src/iop/wheel_usb.hpp) as a driver sees it: which wheel, on which socket, its report, and what happens to it when a
 +// saved state is loaded that had none or another one. The settings are read once, so the test starts itself again for each of them.
 +#include <cstdio>
@@ -421,7 +421,20 @@ new file mode 100644
 +#include <string>
 +#include <vector>
 +
++#include "ps2/os.hpp"
 +#include "wheel_usb.hpp"
++
++#ifdef _WIN32
++#ifndef NOMINMAX
++#define NOMINMAX
++#endif
++#include <windows.h>
++
++#include <process.h>
++#else
++#include <sys/wait.h>
++#include <unistd.h>
++#endif
 +
 +namespace {
 +namespace usb = ps2::wheel_usb;
@@ -541,6 +554,27 @@ new file mode 100644
 +    check(!n.c.on(), "without a wheel in both nothing is emulated");
 +    return g_failed;
 +}
++
++// Starts this program again and returns its exit code. Without a shell and, on Windows, not by argv[0]: that has question marks where the folder's name has
++// letters outside the system's code page, and the package check runs in such a folder on purpose.
++int again(const char *self, const char *what) {
++#ifdef _WIN32
++    (void)self;
++    std::vector<wchar_t> own(32768);
++    const DWORD n = GetModuleFileNameW(nullptr, own.data(), static_cast<DWORD>(own.size()));
++    if (n == 0 || n >= own.size()) return -1;
++    const std::wstring wide(what, what + std::strlen(what));
++    return static_cast<int>(_wspawnl(_P_WAIT, own.data(), L"ps2usbwheeltest", wide.c_str(), static_cast<const wchar_t *>(nullptr)));
++#else
++    const pid_t child = fork();
++    if (child == 0) {
++        execl(self, self, what, static_cast<char *>(nullptr));
++        _exit(127);
++    }
++    int status = 0;
++    return child > 0 && waitpid(child, &status, 0) == child && WIFEXITED(status) ? WEXITSTATUS(status) : -1;
++#endif
++}
 +}  // namespace
 +
 +int main(int argc, char **argv) {
@@ -551,22 +585,11 @@ new file mode 100644
 +        return bad != 0;
 +    }
 +    int bad = 0;
-+    const auto set = [](const char *name, const char *value) {
-+#ifdef _WIN32
-+        _putenv_s(name, value);
-+#else
-+        setenv(name, value, 1);
-+#endif
-+    };
 +    for (const char *what : {"p1", "p2", "f1", "f2", "none"}) {
 +        const bool none = std::string(what) == "none";
-+        set("PS2_WHEEL_FFB", "off"), set("PS2_PAD_PROFILE", none ? "classic" : "wheel"), set("PS2_WHEEL_USB", what[0] == 'p' ? "pro" : "force"), set("PS2_WHEEL_USB_PORT", what[1] == '2' ? "2" : "1");
++        ps2::os::set_env("PS2_WHEEL_FFB", "off"), ps2::os::set_env("PS2_PAD_PROFILE", none ? "classic" : "wheel"), ps2::os::set_env("PS2_WHEEL_USB", what[0] == 'p' ? "pro" : "force"), ps2::os::set_env("PS2_WHEEL_USB_PORT", what[1] == '2' ? "2" : "1");
 +        std::fflush(stdout);
-+#ifdef _WIN32
-+        bad += std::system(("\"\"" + std::string(argv[0]) + "\" " + what + "\"").c_str()) != 0;
-+#else
-+        bad += std::system(("\"" + std::string(argv[0]) + "\" " + what).c_str()) != 0;
-+#endif
++        bad += again(argv[0], what) != 0;
 +    }
 +    std::printf("USB wheel test: %s\n", bad ? "FAILED" : "all passed");
 +    return bad != 0;
