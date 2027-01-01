@@ -1585,5 +1585,5 @@ With the whole picture on the screen the game still shrinks every picture into a
 the one picture in eight takes as long as before. The times come from a busy computer and from before the change. **The time with the change is not measured on a card yet.**
 
 - `ps2fullpicturetest`: 60 checks pass in software and with the card's renderer on a software driver at 1x and 2x; 56 of 64 steps are left out.
-- Work counted picture by picture on the US disc, 1x, software driver: in the camera swing and in a race the step is left out from the first time the whole picture is on the screen, in seven of eight pictures, and the pictures are the same.
+- Work counted picture by picture on the US disc, 1x, software driver: from the first time the whole picture is on the screen, the step is missing in seven of eight pictures of the camera swing (two rounds of eight counted) and in all five counted of a race. The captures are the same.
 - European disc, card's renderer on a software driver at 1x: all 1,700 pictures from the car selection over the loading screen into the race and the pause menu are the same with and without it.
