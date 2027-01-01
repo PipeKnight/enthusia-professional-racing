@@ -1381,3 +1381,24 @@ drove in a race: half and full accelerator and brake, both directions, both gear
 plugged in, F6 led to the choice, and the next start had the page with the wheel in it.
 
 Not known: which of these the player's wheel does. Not tried: a real wheel.
+
+## 2027-01-01 · The full picture: a striped ghost car, and a picture that stood still
+
+Two faults of 1.0.3, reported by a player, both with "Full picture" on:
+
+- **The ghost car in time trial showed every other line.** The trace of a picture with a ghost (European disc) has 81 groups of shapes with SCANMSK 2 in one run, all in the large picture, and 655 without. The game leaves out every
+  other line, and the step into the field mixes the lines into a half transparent car. The full picture leaves that step out.
+- **The car selection stood still while the camera swings and then jumped.** During the swing the game lays each picture over the last one: with 127 of 128 at first, with 14 in the fastest part, and the second pass with half of that.
+  Only 128 was accepted.
+
+`patches/full-picture-ghost.patch` changes both. What was tried:
+
+| | |
+| --- | --- |
+| Made-up pictures, no disc | `ps2fullpicturetest`, 56 checks, with software drawing and with the graphics card's programs at 1x, 2x and 4x on a software Vulkan driver |
+| Car selection, US disc, 1,200 pictures in a row, software drawing | the old picture stood still in 127 of them before, in none during a swing now; with the full picture off all 1,200 are the same as before |
+| The same swing on an NVIDIA card at 4x | 53 pictures stood still before, none now |
+| Start of a lap against a ghost, European disc, NVIDIA card, 1x and 4x | stripes before, a see-through car now |
+| Whole lap against the ghost, same card, 2x | 2'09"226 against the ghost's 2'10"133, 83 pictures, all different, 21 of them looked at |
+
+An earlier form of the patch (commit 4c49202) stopped the real game's picture: the made-up test drew the two passes one after the other, the game draws them piece by piece. The test does both now.

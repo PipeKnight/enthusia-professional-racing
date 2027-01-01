@@ -1,0 +1,562 @@
+The full picture: the ghost car is half transparent, and nothing stands still while a camera swings
+
+By PipeKnight, after a player's report about 1.0.3.
+
+1. Something drawn on every other line only (register SCANMSK), on the other lines in the next picture, is half transparent on a television, because the step into
+   the field mixes each pair of lines. Enthusia draws the ghost car this way, and the full picture showed it as stripes. While a full picture is being made, such shapes
+   are now drawn on all lines, and afterwards every pixel they changed is mixed half and half with what was there before. All other pixels stay as they were. They write
+   their depth on all lines too. In other buffers the lines are left out as before.
+2. A picture can be laid over the last one with less than full strength. Enthusia does so while the camera of the car selection swings: 127 of 128 at first, 14 in the
+   fastest part, which leaves a trail. The full picture took every strength but 128 for a second pass over the same picture, so the old one stood still until the swing
+   was over. Now the picture is mixed into the one before with the strength of both passes together. The game draws the passes piece by piece, a piece and at once the
+   filter over it. With no picture before it, 96 and more count as full strength; with less the field is shown. Where the passes come one after the other, only the
+   first counts.
+
+Both renderers. Needs full-picture-switch.patch. Test: ps2fullpicturetest, which now also runs on the graphics card's path (PS2_GS=gpu, a software Vulkan driver will do).
+
+diff --git a/runtime/src/gs/full_picture.hpp b/runtime/src/gs/full_picture.hpp
+--- a/runtime/src/gs/full_picture.hpp
++++ b/runtime/src/gs/full_picture.hpp
+@@ -7,6 +7,8 @@
+ // buffer until something else is drawn or written there, until the display changes, or until the next one comes. Whatever does not fit leaves everything
+ // as it was: menus and films that are drawn as fields, games with other sizes, half a copy. More passes over the same picture (a filter) are allowed.
+ // The colour of the pieces is kept as well: Enthusia makes the picture 6 % brighter in this step.
++// A picture can also be laid over the last one with less than full strength, so that something of it stays (a trail behind what moves; while the camera of
++// Enthusia's car selection swings the strength is 127 of 128). The whole picture is then mixed into the one before with the same strength.
+ //
+ // To see whether a game does it, run some pictures of a saved state with PS2_FULL_PICTURE=1 and look for the line "[gs] full picture:".
+ #pragma once
+@@ -24,7 +26,7 @@
+ class FullPicture {
+ public:
+     struct Source {
+-        std::uint32_t fbp = 0, fbw = 0, psm = 0, width = 0, height = 0, gain = 0;
++        std::uint32_t fbp = 0, fbw = 0, psm = 0, width = 0, height = 0, gain = 0, weight = 0x80;  // weight: 0x80 is the picture alone, less mixes it into the one before
+     };
+     enum class Found { nothing, whole, gone };  // gone: the field buffer now holds something else
+ 
+@@ -36,6 +38,9 @@
+ 
+     // What the display reads: the field buffer (block, width in 64 pixels) and the size of the picture. Two are remembered, for games that take turns.
+     void shown(bool fields, std::uint32_t fbp, std::uint32_t fbw, std::uint32_t width, std::uint32_t height) {
++        done_ = false;
++        if (++idle_ > 2) covered_ = 0;  // half a copy that nobody finished
++        if (recent_) --recent_;
+         if (!fields || !fbw || height % 2) return void(fbw_ = 0);
+         if (fbp != target_[0]) target_[1] = target_[0], target_[0] = fbp;
+         if (fbw_ == 0) target_[1] = fbp;
+@@ -55,6 +60,8 @@
+     std::uint32_t target() const { return held_; }
+     std::uint32_t shown_height() const { return held_height_; }  // of the display when the picture was made; the picture itself can have fewer lines
+     const Source &source() const { return source_; }
++    // The game has made such a picture within the last few refreshes, so what it draws at source() now goes into the next one.
++    bool making() const { return recent_ > 0; }
+ 
+ private:
+     enum class Drawing { elsewhere, copy, over };
+@@ -99,23 +106,39 @@
+         const double aside = a.v - static_cast<double>(y0) * lines / (height_ / 2);
+         const bool fits = std::abs(du) <= 16 && aside >= -16 && aside <= 48 && std::abs(static_cast<int>(b.u) - x1 - du) <= 8 && lines % 2 == 0 && lines * 4 >= height_ / 2 * 5 && lines <= height_;
+         if (!fits) return other();
+-        if (blend_ && !(solid_ && b.a == 0x80)) return Found::nothing;  // a second pass over the same picture
++        std::uint32_t weight = !blend_ ? 0x80u : solid_ ? std::min<std::uint32_t>(b.a, 0x80u) : 0u;
++        if (!weight || (weight < 0x80 && done_)) return Found::nothing;  // a second pass over the same picture
++        if (weight < 0x80 && !kept_) {  // nothing to mix it with
++            if (weight < 0x60) return Found::nothing;
++            weight = 0x80;
++        }
+         const std::uint32_t gain = decal_ ? 0x808080u : b.r | static_cast<std::uint32_t>(b.g) << 8 | static_cast<std::uint32_t>(b.b) << 16;
+-        const Source now{tbp_, fbw_, psm_, width_, lines, gain};
+-        if ((x0 < 16 && y0 < 16) || fbp_ != fill_ || std::memcmp(&now, &filling_, sizeof now)) covered_ = 0, fill_ = fbp_, filling_ = now;
++        const Source now{tbp_, fbw_, psm_, width_, lines, gain, weight};
++        const std::uint32_t whole = width_ * (height_ / 2);
++        // Enthusia draws both passes piece by piece: a piece, and at once the filter over it. The first piece tells the strength of the picture; the filter shows
++        // the same picture a line lower, so it takes away from the one before as well.
++        const int place[4] = {x0, y0, x1, y1};
++        if (covered_ && covered_ < whole && (weight != filling_.weight || std::memcmp(place, last_, sizeof place) == 0) && fbp_ == fill_ && tbp_ == filling_.fbp) return filter_ = weight, Found::nothing;
++        idle_ = 0;
++        std::memcpy(last_, place, sizeof place);
++        if ((x0 < 16 && y0 < 16) || fbp_ != fill_ || std::memcmp(&now, &filling_, sizeof now)) covered_ = 0, filter_ = 0, fill_ = fbp_, filling_ = now;
+         const auto first = [](int v) { return (v + 15) / 16; };
+         const int right = std::min(first(x1), static_cast<int>(width_)), bottom = std::min(first(y1), static_cast<int>(height_ / 2));
+-        const std::uint32_t whole = width_ * (height_ / 2);
+         if (covered_ >= whole) return Found::nothing;
+         covered_ += static_cast<std::uint32_t>(std::max(right - first(x0), 0) * std::max(bottom - first(y0), 0));
+         if (covered_ < whole) return Found::nothing;
+-        source_ = now, held_ = fbp_, held_height_ = height_, kept_ = true;
++        source_ = now;
++        source_.weight = 0x80 - ((0x80 - weight) * (0x80 - filter_) >> 7);
++        held_ = fbp_, held_height_ = height_, kept_ = done_ = true, recent_ = 8;
+         return Found::whole;
+     }
+ 
+     std::uint32_t target_[2] = {}, fbw_ = 0, width_ = 0, height_ = 0, seen_ = 0, fbp_ = 0, tbp_ = 0, psm_ = 0, covered_ = 0, fill_ = 0, held_ = 0, held_height_ = 0;
+-    int ofx_ = 0, ofy_ = 0;
++    std::uint32_t filter_ = 0;  // the strength of the second pass
++    std::uint32_t recent_ = 0, idle_ = 0;  // refreshes: left, and since the last piece
++    int ofx_ = 0, ofy_ = 0, last_[4] = {};  // last_: where the last piece went
+     bool decal_ = false, blend_ = false, solid_ = false, kept_ = false;
++    bool done_ = false;  // a picture has been made since the last refresh: what comes on top is a filter
+     Drawing what_ = Drawing::elsewhere;
+     Source filling_, source_;
+ };
+diff --git a/runtime/src/gs/gpu/gpu.cpp b/runtime/src/gs/gpu/gpu.cpp
+--- a/runtime/src/gs/gpu/gpu.cpp
++++ b/runtime/src/gs/gpu/gpu.cpp
+@@ -7119,19 +7119,114 @@
+ std::uint32_t display_params(const DisplaySource &src, std::uint32_t scratch_at, bool marks = false) {
+     const DisplayOverlay &o = src.overlay;
+     return push_params({src.fbp, src.fbw, src.psm, src.dbx, src.dby, src.width, src.height, (src.halved ? 1u : 0u) | (marks ? 2u : 0u), scratch_at,
+-                        o.active ? 1u : 0u, o.fbp, o.fbw, o.psm, o.dbx, o.dby, static_cast<std::uint32_t>(o.x), static_cast<std::uint32_t>(o.y), o.width, o.height, src.gain});
++                        o.active ? 1u : 0u, o.fbp, o.fbw, o.psm, o.dbx, o.dby, static_cast<std::uint32_t>(o.x), static_cast<std::uint32_t>(o.y), o.width, o.height, src.gain, src.weight, src.over});
+ }
+ 
+ void drop_full() { g_full.kept = false; }
+ 
+ void hold_full(const DisplaySource &full, std::uint32_t target, std::uint32_t shown_height) {
++    DisplaySource now = full;
++    now.over = field_base(g_full.field);
++    if (!g_full.kept || g_full.src.width != full.width || g_full.src.height != full.height) now.weight = 0;  // nothing to mix it with
+     g_full.kept = false;
+     if (g_live || !g_scratch || static_cast<std::uint64_t>(full.width) * full.height * g_scale * g_scale > g_field_words) return;
+     flush_all();
+-    push_display(full, field_base(g_field), display_params(full, field_base(g_field)));
++    push_display(full, field_base(g_field), display_params(now, field_base(g_field)));
+     g_full = {true, full, target, shown_height, g_field};
+ }
+ 
++namespace {
++// A program and a bind group of its own: the eight buffers of gs.wgsl are all in use.
++constexpr const char *kHalfShader = R"(
++@group(0) @binding(0) var<storage, read_write> vram: array<u32>;
++@group(0) @binding(1) var<storage, read> before: array<u32>;
++@group(0) @binding(2) var<uniform> area: vec4<u32>;  // first word, words
++@compute @workgroup_size(64)
++fn half(@builtin(global_invocation_id) gid: vec3<u32>) {
++    let i = gid.x + gid.y * 65536u;
++    if (i >= area.y) { return; }
++    let now = vram[area.x + i];
++    let old = before[i];
++    if (now == old) { return; }
++    vram[area.x + i] = (now & 0xFF000000u) | (((now & old) + (((now ^ old) >> 1u) & 0x7F7F7F7Fu)) & 0xFFFFFFu);
++}
++)";
++struct Half {
++    WGPUBuffer before = nullptr, area = nullptr;
++    WGPUComputePipeline program = nullptr;
++    std::uint64_t capacity = 0;
++    std::uint32_t scale = 0;  // of the copy; 0: none
++    bool failed = false;
++} g_half;
++
++bool half_program() {
++    if (g_half.program || g_half.failed) return g_half.program != nullptr;
++    WGPUShaderSourceWGSL source = WGPU_SHADER_SOURCE_WGSL_INIT;
++    source.code = view(kHalfShader);
++    WGPUShaderModuleDescriptor md = WGPU_SHADER_MODULE_DESCRIPTOR_INIT;
++    md.nextInChain = &source.chain;
++    WGPUShaderModule module = wgpuDeviceCreateShaderModule(g_device, &md);
++    WGPUComputePipelineDescriptor cd = WGPU_COMPUTE_PIPELINE_DESCRIPTOR_INIT;  // the layout comes from the shader
++    cd.compute.module = module;
++    cd.compute.entryPoint = view("half");
++    g_half.program = module ? wgpuDeviceCreateComputePipeline(g_device, &cd) : nullptr;
++    if (module) wgpuShaderModuleRelease(module);
++    g_half.area = make_buffer(16, WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst);
++    g_half.failed = !g_half.program || !g_half.area;
++    return !g_half.failed;
++}
++}
++
++bool half_begin(std::uint32_t at, std::uint32_t bytes) {
++    g_half.scale = 0;
++    if (!g_device || !g_vram || g_live || hwcache::g_on || !half_program()) return false;
++    const std::uint64_t samples = static_cast<std::uint64_t>(g_scale) * g_scale, size = bytes * samples;
++    if (g_half.capacity != size) {
++        if (g_half.before) wgpuBufferRelease(g_half.before);
++        g_half.before = make_buffer(size, WGPUBufferUsage_Storage | WGPUBufferUsage_CopyDst);
++        g_half.capacity = g_half.before ? size : 0;
++        if (!g_half.before) return false;
++    }
++    copy_buffer(g_vram, at * samples, g_half.before, 0, size);
++    g_half.scale = g_scale;
++    return true;
++}
++
++void half_end(std::uint32_t at, std::uint32_t bytes) {
++    if (!g_half.scale || g_half.scale != g_scale) return;  // the resolution was changed in between: this one picture shows the shapes solid
++    g_half.scale = 0;
++    flush_all();
++    submit();
++    post::drain();
++    const std::uint32_t words = bytes / 4 * g_scale * g_scale, area[4] = {at / 4 * g_scale * g_scale, words, 0, 0}, groups = (words + 63) / 64;
++    wgpuQueueWriteBuffer(g_queue, g_half.area, 0, area, sizeof area);
++    WGPUBindGroupEntry be[3] = {WGPU_BIND_GROUP_ENTRY_INIT, WGPU_BIND_GROUP_ENTRY_INIT, WGPU_BIND_GROUP_ENTRY_INIT};
++    const WGPUBuffer buffers[3] = {g_vram, g_half.before, g_half.area};
++    for (std::uint32_t i = 0; i < 3; ++i) be[i].binding = i, be[i].buffer = buffers[i], be[i].size = i == 2 ? 16 : WGPU_WHOLE_SIZE;
++    WGPUBindGroupLayout layout = wgpuComputePipelineGetBindGroupLayout(g_half.program, 0);
++    WGPUBindGroupDescriptor bd = WGPU_BIND_GROUP_DESCRIPTOR_INIT;
++    bd.layout = layout;
++    bd.entryCount = 3;
++    bd.entries = be;
++    WGPUBindGroup group = wgpuDeviceCreateBindGroup(g_device, &bd);
++    WGPUCommandEncoder enc = wgpuDeviceCreateCommandEncoder(g_device, nullptr);
++    WGPUComputePassEncoder pass = wgpuCommandEncoderBeginComputePass(enc, nullptr);
++    wgpuComputePassEncoderSetPipeline(pass, g_half.program);
++    wgpuComputePassEncoderSetBindGroup(pass, 0, group, 0, nullptr);
++    wgpuComputePassEncoderDispatchWorkgroups(pass, std::min(groups, 1024u), (groups + 1023) / 1024, 1);
++    wgpuComputePassEncoderEnd(pass);
++    wgpuComputePassEncoderRelease(pass);
++    WGPUCommandBuffer cmd = wgpuCommandEncoderFinish(enc, nullptr);
++    wgpuQueueSubmit(g_queue, 1, &cmd);
++    wgpuCommandBufferRelease(cmd);
++    wgpuCommandEncoderRelease(enc);
++    wgpuBindGroupRelease(group);
++    wgpuBindGroupLayoutRelease(layout);
++    const Range r{at, static_cast<std::uint64_t>(at) + bytes};  // the caches, as after a copy inside the memory
++    mark_rendered(r);
++    if (g_dec_on) stamp_pages(r, true);
++}
++
+ std::uint32_t scale() { return g_scale; }
+ 
+ void set_scale(std::uint32_t new_scale) {
+diff --git a/runtime/src/gs/gpu/gpu.hpp b/runtime/src/gs/gpu/gpu.hpp
+--- a/runtime/src/gs/gpu/gpu.hpp
++++ b/runtime/src/gs/gpu/gpu.hpp
+@@ -16,6 +16,7 @@
+     DisplayOverlay overlay;
+     bool low_field = false;  // DisplayRegs::low_field
+     std::uint32_t gain = 0;  // full_picture.hpp: 0x80 in each of three bytes leaves the colours alone, 0 as well
++    std::uint32_t weight = 0, over = 0;  // full_picture.hpp: of 128, how much of this goes over the picture at `over` in the scratch buffer; 0: all
+ };
+ 
+ struct SurfaceTarget {
+@@ -70,6 +71,10 @@
+ // place of that buffer until drop_full() or a change of the display. `shown_height`: what the display asks for, which can be more lines.
+ void hold_full(const DisplaySource &full, std::uint32_t target, std::uint32_t shown_height);
+ void drop_full();
++// Shapes on every other line (gs.cpp, HalfLines): half_begin keeps a copy of graphics memory at..at+bytes, half_end mixes every word that has changed
++// since half and half with it. false: not possible here, and nothing is kept.
++bool half_begin(std::uint32_t at, std::uint32_t bytes);
++void half_end(std::uint32_t at, std::uint32_t bytes);
+ std::uint32_t scale();
+ void set_scale(std::uint32_t s);
+ double busy_ms();
+diff --git a/runtime/src/gs/gpu/gs.wgsl b/runtime/src/gs/gpu/gs.wgsl
+--- a/runtime/src/gs/gpu/gs.wgsl
++++ b/runtime/src/gs/gpu/gs.wgsl
+@@ -565,6 +565,15 @@
+         let g = prm(19u);
+         c = min(((c & 255u) * (g & 255u)) >> 7u, 255u) | (min((((c >> 8u) & 255u) * ((g >> 8u) & 255u)) >> 7u, 255u) << 8u) | (min((((c >> 16u) & 255u) * ((g >> 16u) & 255u)) >> 7u, 255u) << 16u);
+     }
++    if (prm(20u) != 0u) {  // DisplaySource::weight, over
++        let old = scratch[prm(21u) + gid.y * w + gid.x];
++        var sum = 0u;
++        for (var ch = 0u; ch < 24u; ch += 8u) {
++            let a = i32((old >> ch) & 255u);
++            sum |= u32(a + (((i32((c >> ch) & 255u) - a) * i32(prm(20u))) >> 7u)) << ch;
++        }
++        c = sum;
++    }
+     c = c | 0xFF000000u;
+     // The second read circuit (prm 9..18): its rectangle goes over the picture of the main one (PMODE ALP is 0xFF, all of it shows).
+     if (prm(9u) != 0u) {
+diff --git a/runtime/src/gs/gs.cpp b/runtime/src/gs/gs.cpp
+--- a/runtime/src/gs/gs.cpp
++++ b/runtime/src/gs/gs.cpp
+@@ -888,16 +888,22 @@
+                      g_full_picture.target(), (f.gain & 255u) / 128.0);
+     }
+ #ifdef PS2_GPU
+-    if (gpu_on()) gpu::hold_full(gpu::DisplaySource{f.fbp, f.fbw, f.psm, 0, 0, f.width, f.height, false, {}, false, f.gain}, g_full_picture.target(), g_full_picture.shown_height());
++    if (gpu_on()) gpu::hold_full(gpu::DisplaySource{f.fbp, f.fbw, f.psm, 0, 0, f.width, f.height, false, {}, false, f.gain, f.weight < 0x80 ? f.weight : 0}, g_full_picture.target(), g_full_picture.shown_height());
+ #endif
+     if (!cpu_raster() || !test_draws_now()) return;
+-    g_full_pixels.resize(static_cast<std::size_t>(f.width) * f.height);
++    const std::size_t pixels = static_cast<std::size_t>(f.width) * f.height;
++    const int weight = g_full_pixels.size() == pixels ? static_cast<int>(f.weight) : 0x80;  // mixed into the picture before
++    g_full_pixels.resize(pixels);
+     for (std::uint32_t y = 0; y < f.height; ++y)
+         for (std::uint32_t x = 0; x < f.width; ++x) {
+             std::uint32_t c = read_pixel(f.psm, f.fbp, f.fbw, x, y), out = 0xFF000000u;
+             if (f.psm == PSMCT16 || f.psm == PSMCT16S) c = ((c & 0x1Fu) << 3) | ((c & 0x3E0u) << 6) | ((c & 0x7C00u) << 9);
+-            for (int ch = 0; ch < 24; ch += 8) out |= std::min(((c >> ch & 255u) * (f.gain >> ch & 255u)) >> 7, 255u) << ch;
+-            g_full_pixels[static_cast<std::size_t>(y) * f.width + x] = out;
++            std::uint32_t &kept = g_full_pixels[static_cast<std::size_t>(y) * f.width + x];
++            for (int ch = 0; ch < 24; ch += 8) {
++                const int now = static_cast<int>(std::min(((c >> ch & 255u) * (f.gain >> ch & 255u)) >> 7, 255u)), old = static_cast<int>(kept >> ch & 255u);
++                out |= static_cast<std::uint32_t>(old + ((now - old) * weight >> 7)) << ch;
++            }
++            kept = out;
+         }
+ }
+ 
+@@ -906,7 +912,55 @@
+     full_found(FullPicture::Found::gone);
+ }
+ 
++// Something drawn on every other line only (register SCANMSK), on the other lines in the next picture, is half transparent on a TV: the step into the
++// field mixes each pair of lines. Enthusia draws the ghost car this way. The whole picture would show it as stripes. So while the whole picture is
++// shown, such shapes are drawn on all lines, and afterwards each pixel they changed is mixed half and half with what was there before. Pixels that
++// they do not touch stay exactly as they were.
++struct HalfLines {
++    bool open = false;
++    std::uint32_t at = 0, bytes = 0;  // the picture in graphics memory
++    std::vector<std::uint8_t> before;
++};
++static HalfLines g_half;
++
++static void half_end() {
++    if (!g_half.open) return;
++    g_half.open = false;
++    ++g_setup_generation;
++#ifdef PS2_GPU
++    if (gpu_on()) gpu::half_end(g_half.at, g_half.bytes);
++#endif
++    if (g_half.before.size() != g_half.bytes) return;
++    for (std::uint32_t i = 0; i < g_half.bytes; i += 4) {
++        std::uint32_t now, old;
++        std::memcpy(&now, g_memory + g_half.at + i, 4), std::memcpy(&old, g_half.before.data() + i, 4);
++        if (now == old) continue;
++        now = (now & 0xFF000000u) | (((now & old) + (((now ^ old) >> 1) & 0x7F7F7F7Fu)) & 0xFFFFFFu);
++        std::memcpy(g_memory + g_half.at + i, &now, 4);
++    }
++}
++
++// The next shape has SCANMSK on: true when it is to be drawn on all lines.
++static bool half_begin(const State &s) {
++    if (!g_full_picture.making()) return false;
++    const FullPicture::Source &f = g_full_picture.source();
++    const std::uint64_t attr = s.prmodecont & 1u ? s.prim : s.prmode, frame = s.ctx[(attr >> 9) & 1u].frame;
++    if ((frame & 0x1FFu) * 32 != f.fbp || (frame >> 16 & 0x3Fu) != f.fbw || (frame >> 24 & 0x3Fu) > 1) return false;  // the picture itself, 32 or 24 bits
++    if (g_half.open) return true;
++    g_half.at = f.fbp * 256, g_half.bytes = f.fbw * ((f.height + 31) / 32) * 8192;
++    if (g_half.at + g_half.bytes > kMemorySize) return false;
++#ifdef PS2_GPU
++    if (gpu_on() && !gpu::half_begin(g_half.at, g_half.bytes)) return false;
++#endif
++    if (cpu_raster()) g_half.before.assign(g_memory + g_half.at, g_memory + g_half.at + g_half.bytes);
++    static bool told = false;
++    if (!told) told = true, std::fprintf(stderr, "[gs] full picture: the game draws something on every other line; it is shown half transparent instead\n");
++    ++g_setup_generation;
++    return g_half.open = true;
++}
++
+ static void full_shown(const DisplayRegs &r) {
++    half_end();
+     if (const bool on = FullPicture::on() && full_picture_wanted().load(std::memory_order_relaxed); on != g_full_on) {
+         g_full_on = on;
+         if (!on) full_forget();
+@@ -927,13 +981,19 @@
+     const int needed = prim == 0 ? 1 : (prim == 1 || prim == 2 || prim == 6) ? 2 : prim == 7 ? 1 : 3;
+     if (s.count < needed) return;
+     if (draw) {
+-        if (g_full_on) [[unlikely]] full_found(g_full_picture.draw(s, g_setup_generation));
++        const std::uint64_t mask = s.scanmsk;
++        if (g_full_on) [[unlikely]] {
++            if (!(mask & 2u)) half_end();
++            else if (half_begin(s)) s.scanmsk = 0;
++            full_found(g_full_picture.draw(s, g_setup_generation));
++        }
+         if (!trace::any() || trace::draw(s, needed)) {
+             if (cpu_raster() && test_draws_now()) raster::draw(s, s.queue, needed);
+ #ifdef PS2_GPU
+             if (gpu_on()) gpu::draw(s, s.queue, needed);
+ #endif
+         }
++        s.scanmsk = mask;
+         ++g_primitives;
+     }
+     switch (prim) {
+@@ -1067,6 +1127,7 @@
+         }
+         trace::transfer(s, value);
+         s.trxdir = value;
++        half_end();
+         if (g_full_on && ((value & 3u) == 0 || (value & 3u) == 2)) full_found(g_full_picture.write(static_cast<std::uint32_t>(s.bitbltbuf >> 32) & 0x3FFFu));
+         g_transfer = Transfer{};
+         g_carried = 0;
+diff --git a/tests/full_picture.cpp b/tests/full_picture.cpp
+--- a/tests/full_picture.cpp
++++ b/tests/full_picture.cpp
+@@ -2,6 +2,7 @@
+ // the whole picture; everything that only looks similar leaves the field on the screen. No game data, no graphics card.
+ #include <cstdio>
+ #include <cstdlib>
++#include <algorithm>
+ #include <vector>
+ 
+ #include "gs/gs.hpp"
+@@ -11,7 +12,22 @@
+ 
+ namespace {
+ 
+-int g_failed = 0, g_checks = 0;
++int g_failed = 0, g_checks = 0, g_uneven = 0;
++std::uint32_t g_scale = 1;
++// The picture on the screen, brought back to 640 pixels across when the graphics card draws it finer
++bool shown(std::vector<std::uint32_t> &rgba, std::uint32_t &w, std::uint32_t &h) {
++    if (!gs::display(rgba, w, h)) return false;
++    if ((g_scale = w / 640) < 2) return true;
++    std::vector<std::uint32_t> out(640 * (h / g_scale));
++    for (std::uint32_t y = 0; y < h; ++y)
++        for (std::uint32_t x = 0; x < w; ++x) {
++            std::uint32_t &o = out[y / g_scale * 640 + x / g_scale];
++            if (y % g_scale == 0 && x % g_scale == 0) o = rgba[y * w + x];
++            else if (o != rgba[y * w + x]) ++g_uneven;
++        }
++    rgba.swap(out), w = 640, h /= g_scale;
++    return true;
++}
+ void check(bool good, const char *what) {
+     ++g_checks;
+     if (!good) ++g_failed;
+@@ -41,16 +57,20 @@
+ struct Shrink {
+     std::uint32_t from = kPicture, to = kField, rgb = 0x888888;
+     int ratio = 200, columns = 10, odd = 0, passes = 2;
++    std::uint32_t weight = 0x80;
++    bool together = true;  // both passes piece by piece, as the game does it; else one after the other
+ };
+ void shrink(const Shrink &k) {
+     frame(k.to, 1);
+     gs::write(0x06, k.from | 10ull << 14 | 1ull << 20 | 10ull << 26 | 9ull << 30), gs::write(0x14, 0x60);
+     gs::write(0x00, 6 | 0x10 | 0x40 | 0x100);
+-    for (int pass = 0; pass < k.passes; ++pass) {
+-        colour(k.rgb, pass ? 0x40 : 0x80);
++    for (int i = 0; i < (k.together ? 1 : k.passes); ++i) {
+         for (int x = 0; x < k.columns; ++x)
+             for (int y = 0; y < static_cast<int>(g_shown) / 2; y += 16)
+-                corner(x * 1024, y * 16, x * 1024 + 8, y * k.ratio / 100 * 16 + (k.odd + pass) * 16), corner(x * 1024 + 1016, (y + 16) * 16, x * 1024 + 1024, (y + 16) * k.ratio / 100 * 16 + (k.odd + pass) * 16);
++                for (int pass = i; pass < (k.together ? k.passes : i + 1); ++pass) {
++                    colour(k.rgb, pass ? 0x40 : k.weight);
++                    corner(x * 1024, y * 16, x * 1024 + 8, y * k.ratio / 100 * 16 + (k.odd + pass) * 16), corner(x * 1024 + 1016, (y + 16) * 16, x * 1024 + 1024, (y + 16) * k.ratio / 100 * 16 + (k.odd + pass) * 16);
++                }
+     }
+ }
+ void screen(std::uint32_t block, std::uint32_t fields = 3) {
+@@ -62,7 +82,7 @@
+ bool whole(std::uint32_t salt, std::uint32_t gain = 0x88) {
+     std::vector<std::uint32_t> rgba;
+     std::uint32_t w = 0, h = 0;
+-    if (!gs::display(rgba, w, h) || w != 640 || h != g_height) return false;
++    if (!shown(rgba, w, h) || w != 640 || h != g_height) return false;
+     for (std::uint32_t y = 0; y < h; ++y) {
+         std::uint32_t want = 0xFF000000u;
+         for (int ch = 0; ch < 24; ch += 8) want |= std::min((line_colour(y, salt) >> ch & 255u) * gain >> 7, 255u) << ch;
+@@ -72,13 +92,59 @@
+     return true;
+ }
+ bool halves() {  // what a field looks like: every line twice
++    const int before = g_uneven;
+     std::vector<std::uint32_t> rgba;
+     std::uint32_t w = 0, h = 0;
+-    if (!gs::display(rgba, w, h)) return false;
++    if (!shown(rgba, w, h)) return false;
++    if (g_scale > 1) return g_uneven = before, true;  // a field of the card has finer lines of its own
+     for (std::uint32_t y = 0; y + 1 < h; y += 2)
+         if (rgba[y * w + 5] != rgba[(y + 1) * w + 5]) return false;
+     return true;
+ }
++// Something on every other line only, as Enthusia's ghost car: two shapes one over the other, columns 100 to 299, lines 100 to 299
++constexpr std::uint32_t kGhost = 0x30C0F0;
++void ghost(int odd, std::uint32_t block = kPicture) {
++    frame(block, 0), gs::write(0x22, odd ? 2 : 3), gs::write(0x00, 6);
++    colour(0x123456, 0x80), corner(1600, 1600, 0, 0), corner(3200, 3200, 0, 0);
++    colour(kGhost, 0x80), corner(1600, 1600, 0, 0), corner(4800, 4800, 0, 0);
++    gs::write(0x22, 0);
++}
++enum class Ghost { none, half, lines, solid };
++bool ghostly(std::uint32_t salt, Ghost kind, int odd = 0) {
++    std::vector<std::uint32_t> rgba;
++    std::uint32_t w = 0, h = 0;
++    if (!shown(rgba, w, h) || w != 640 || h != g_height) return false;
++    for (std::uint32_t y = 0; y < h; ++y)
++        for (std::uint32_t x : {0u, 99u, 100u, 199u, 200u, 299u, 300u, 639u}) {
++            const bool in = x >= 100 && x < 300 && y >= 100 && y < 300 && kind != Ghost::none && (kind != Ghost::lines || (y & 1) == static_cast<std::uint32_t>(odd));
++            const std::uint32_t old = line_colour(y, salt);
++            std::uint32_t want = 0xFF000000u;
++            for (int ch = 0; ch < 24; ch += 8) {
++                const std::uint32_t a = old >> ch & 255u, b = kGhost >> ch & 255u;
++                want |= std::min((in ? kind == Ghost::half ? (a + b) / 2 : b : a) * 0x88u >> 7, 255u) << ch;
++            }
++            if (rgba[y * w + x] != want) return false;
++        }
++    return true;
++}
++std::vector<std::uint32_t> g_trail;  // what the screen is to show, line by line
++bool trail(std::uint32_t salt, std::uint32_t weight) {
++    std::vector<std::uint32_t> rgba;
++    std::uint32_t w = 0, h = 0;
++    if (!shown(rgba, w, h) || w != 640 || h != g_height) return false;
++    g_trail.resize(h, 0);
++    bool good = true;
++    for (std::uint32_t y = 0; y < h; ++y) {
++        std::uint32_t want = 0xFF000000u;
++        for (int ch = 0; ch < 24; ch += 8) {
++            const int now = static_cast<int>(std::min((line_colour(y, salt) >> ch & 255u) * 0x88u >> 7, 255u)), old = static_cast<int>(g_trail[y] >> ch & 255u);
++            want |= static_cast<std::uint32_t>(old + ((now - old) * static_cast<int>(weight) >> 7)) << ch;
++        }
++        g_trail[y] = want;
++        for (std::uint32_t x : {0u, 64u, 639u}) good = good && rgba[y * w + x] == want;
++    }
++    return good;
++}
+ void fresh(std::uint32_t salt) {
+     picture(salt), shrink({});
+     check(whole(salt), "the whole picture is back");
+@@ -87,7 +153,9 @@
+ }
+ 
+ int main() {
+-    os::set_env("PS2_GS", "cpu");
++    // PS2_GS=gpu PS2_SCALE=1, 2 or 4 PS2_GPU_SOFTWARE_ADAPTER=1: the same through the programs for the graphics card (a software Vulkan driver will do)
++    if (!std::getenv("PS2_GS")) os::set_env("PS2_GS", "cpu");
++    gs::init();
+     if (const char *on = std::getenv("PS2_FULL_PICTURE"); !on || on[0] != '1') return std::printf("run with PS2_FULL_PICTURE=1\n"), 2;
+     gs::reset();
+     setup(), screen(kField), halves();
+@@ -99,8 +167,35 @@
+         picture(50 + i);
+         check(whole(i), "while the game draws the next one the finished picture stays");
+     }
++    for (int i = 0; i < 3; ++i) { Shrink k; k.together = false; picture(40 + i), shrink(k); check(whole(40 + i), "both passes one after the other: the whole picture is shown"); }
+     { Shrink k; k.rgb = 0x404040, k.passes = 1; picture(9), shrink(k); check(whole(9, 0x40), "one pass, darker: a fade is kept"); }
+     fresh(10);
++    for (int i = 0; i < 4; ++i) {
++        picture(60 + i), ghost(i & 1), shrink({});
++        check(ghostly(60 + i, Ghost::half), i & 1 ? "a shape on the odd lines is half transparent on all lines, the rest unchanged" : "a shape on the even lines is half transparent on all lines, the rest unchanged");
++    }
++    { picture(80), shrink({}); check(trail(80, 0x80), "a picture to start from"); }
++    for (std::uint32_t weight : {0x7Fu, 0x7Fu, 0x7Fu, 0x40u, 0x30u}) {
++        static std::uint32_t salt = 80;
++        Shrink k;
++        k.weight = weight, k.odd = salt & 1;
++        for (k.together = false; !k.together; k.together = true) picture(salt += 9), shrink(k), check(trail(salt, weight), "  one pass after the other");
++        picture(salt += 9), shrink(k);
++        check(trail(salt, 0x80 - ((0x80 - weight) * (0x80 - 0x40) >> 7)), weight == 0x7F ? "laid over the last one with 127 of 128: the new picture is shown" : "laid over the last one with less: the last one shows through");
++    }
++    { Shrink k; k.weight = 0x7F; picture(85), gs::write(0x53, 3), frame(kField, 1), gs::write(0x00, 6), colour(0xFF, 0x80), corner(0, 0, 0, 0), corner(160, 160, 0, 0), shrink(k); check(whole(85), "127 of 128 with nothing kept: the new picture alone"); }
++    { Shrink k; k.weight = 0x40; picture(86), frame(kField, 1), gs::write(0x00, 6), colour(0xFF, 0x80), corner(0, 0, 0, 0), corner(160, 160, 0, 0), shrink(k); check(!whole(86), "half strength with nothing kept: the field"); }
++    picture(70), ghost(0);
++    frame(kPicture, 0), gs::write(0x00, 6), colour(kGhost, 0x80), corner(1600, 1600, 0, 0), corner(4800, 4800, 0, 0), shrink({});
++    check(ghostly(70, Ghost::solid), "a solid shape drawn afterwards stays solid");
++    picture(71), ghost(1, kOther), shrink({});
++    check(ghostly(71, Ghost::none), "lines left out in another buffer do not touch the picture");
++    picture(72), ghost(0), screen(kField), check(whole(71), "a picture shown in between is the old one"), shrink({});
++    check(ghostly(72, Ghost::half), "and the shape is half transparent in the next");
++    for (int i = 0; i < 12; ++i) halves();
++    picture(73), ghost(1), shrink({});
++    check(ghostly(73, Ghost::lines, 1), "the first whole picture after a pause: the game's own lines");
++    fresh(10);
+     { Shrink k; k.columns = 9; picture(11), shrink(k); check(!whole(11), "nine of ten columns are not taken for a copy"); }
+     fresh(12);
+     { Shrink k; k.ratio = 100; picture(13), shrink(k); check(halves(), "a copy one to one leaves the field"); }
+@@ -129,6 +224,7 @@
+     set_full_picture(true), halves();
+     fresh(23);
+     check(full_picture() && full_picture_offered(), "switched on again: the whole picture is back");
++    if (g_uneven) std::printf("  %d finer pixels differ from their neighbours\n", g_uneven);
+     std::printf("full picture test: %d checks, %d failed\n", g_checks, g_failed);
+     return g_failed != 0;
+ }
