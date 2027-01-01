@@ -1,4 +1,3 @@
-<!-- Draft. 1.0.6 is not released. -->
 The **split line in the car selection** is gone, and **steering wheels** are centred properly.
 
 ### Changes since 1.0.5
@@ -56,7 +55,6 @@ A test program pressed the buttons and keys, on Linux and without a real screen.
 - **Steering wheel page:** 48 checks with virtual wheels; with 1.0.5, 13 of the first 47 failed. No real wheel yet.
 - **Less work for the card:** 1,700 pictures in a row with the European disc, from the car selection into a race and its pause menu, are the same with and without the change, with a software graphics driver. I have not measured the gain on a real card yet.
 - **First save:** a new memory card formatted, saved and loaded at the next start, with the US disc.
-- **Not done yet:** the check of the finished files.
 
 From 1.0.5:
 

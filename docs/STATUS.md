@@ -1590,3 +1590,8 @@ the one picture in eight takes as long as before. The times come from a busy com
 - `ps2fullpicturetest`: 60 checks pass in software and with the card's renderer on a software driver at 1x and 2x; 56 of 64 steps are left out.
 - Work counted picture by picture on the US disc, 1x, software driver: from the first time the whole picture is on the screen, the step is missing in seven of eight pictures of the camera swing (two rounds of eight counted) and in all five counted of a race. The captures are the same.
 - European disc, card's renderer on a software driver at 1x: all 1,700 pictures from the car selection over the loading screen into the race and the pause menu are the same with and without it.
+
+## 2027-01-02 · Before 1.0.6
+
+Since 1.0.5: the split line in the car selection, the centre of a steering wheel, the unseen step, reading the disc beside the game, and a setup that no longer ends because it takes long. The state before the last repair of the wheel page (a03a5a8)
+passed the checks of the packages on GitHub's Windows, Linux and macOS, without a disc. `ps2wheelpagetest` with that repair: 48 checks on Linux. The finished files are not checked yet.
