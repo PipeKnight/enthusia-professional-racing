@@ -1484,9 +1484,9 @@ It was not needed in what I tried: in the five recorded laps (US disc) the game 
 All changes since 1.0.4 together, without a disc: `ps2highscaletest`, `ps2wheelpagetest` (34 checks), `ps2fullpicturetest` (56 checks, in software and on the card's programs at 1x, 2x and 4x), `ps2miplevelstest` and `ps2fieldmotiontest`
 (1x and 4x), all passed on a software Vulkan driver. The finished files are not checked yet.
 
-## 2027-01-01 · The finished files of 1.0.5
+## 2027-01-01 · Release 1.0.5
 
-Built from commit 1e832d0. The provenance names this commit for all six files.
+Built from commit 1e832d0 and published on 1 January 2027. The provenance names this commit for all six files.
 
 | | |
 | --- | --- |
