@@ -1516,3 +1516,20 @@ finished program and each line in the log counts as a sign of life, shown or not
 
 The test uses a made-up clock: with a sign of life every 100 seconds the step is ready after two hours, and one that stands still ends an hour after its last sign. With the old code it fails. Two fixed limits stay, because a setup does not
 fail by them: three minutes for the graphics card's programs, which the first start makes otherwise, and ten minutes for the one picture that decides whether the files of the build can go.
+
+## 2027-01-01 · The first save on a new memory card
+
+Every player starts with a card that is not formatted, and this had never been tried. With the finished 1.0.5 and the US disc it works: Option, SAVE, YES to a new save file, a warning, then "Format memory card?". There the game has NO
+selected; with YES it formats the card and saves. A new start loads the save by itself, and the card checker finds no errors. At the start the game says nothing about a card that is not formatted. Not tried with the European disc.
+
+## 2027-01-01 · 1.0.5 on a player's computer, and the camera swing in the car selection
+
+Logs of a GeForce RTX 3070 Ti with Vulkan: at 6x the median went from 40 refreshes a second with 1.0.4 to 56 with 1.0.5, and the game waited 25 times for the card instead of 2,703 times. At 4x it held 60 for all 299 seconds.
+
+The camera swing in the car selection costs frames at 6x. Measured on an NVIDIA card: the passes go from 17 to 112 a picture when the car appears, with 1.0.4 as with 1.0.5, but the small ones cost next to nothing. The time goes into the car,
+which fills the screen, and into blending two views over the whole screen: about 50 ms a picture at 6x in the dearest stretch, on a busy computer. Over the whole scene the median was 35 ms at 6x and 12 ms at 4x.
+
+## 2027-01-01 · The disc reader with the real disc
+
+Pictures and sound were the same with and without it in two stretches with the US disc: from power-on through the film (130 pictures, 44 s of sound; the pictures also with a disk made slow) and from the main menu to the car selection
+(68 pictures, 34 s of sound). Open: the loading of a course and the race after it. The computer was too busy to get there in time.

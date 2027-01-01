@@ -58,6 +58,7 @@ On Linux and macOS, `ENTHUSIA_DATA` or `--data-dir` names another folder.
   the clutch, C changes the view, V switches the driving display, Escape pauses. In the menus Enter chooses and Escape goes back. For reverse, also with
   automatic gears, stop, press Q (L2 on a controller) and accelerate; E (R2) goes back to first gear. These keys are new in 1.0.0; a
   `keys.ini` with changed keys stays as it is.
+- **The first save:** the memory card is new, so the game asks whether to format it, with NO selected. Choose YES; this is needed only once.
 - **F1**, or Select and Start together, opens the menu: quick saves, picture, picture format, resolution, keys, quit. From 1.0.5 the resolutions 6x and 8x are remembered too; after a start that fails with them, the last choice from 1x to 4x counts again.
 - Controllers are known by their model, from 0.1.4 on many more through the community's list. One that is not known joins when you press a button on it. If its buttons are in the wrong places, F1, Change keys
   swaps them. If a pad has an X-input mode, that one is always known.
