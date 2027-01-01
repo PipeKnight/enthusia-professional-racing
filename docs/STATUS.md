@@ -1379,15 +1379,3 @@ So the game now names a wheel that is plugged in and the key F6, and F6 leads to
 Not yet tried: the changed page in the real window.
 
 Not known: which of these the player's wheel does. Not tried: a real wheel.
-
-## 2026-12-31 · The full picture: a striped ghost car, and a picture that stood still
-
-Two faults of 1.0.3, reported by a player, both with "Full picture" on:
-
-- **The ghost car in time trial showed every other line.** The trace of a picture with a ghost (European disc) has 81 groups of shapes with SCANMSK 2 in one run, all in the large picture, and 655 without. The game leaves out every
-  other line, and the step into the field mixes the lines into a half transparent car. The full picture leaves that step out.
-- **The car selection stood still while the camera swings and then jumped.** In 1,200 pictures with the setting on and off, the old picture stayed for the whole swing. During the swing the game draws the step into the field with the
-  strength 127 of 128, and only 128 was accepted.
-
-`patches/full-picture-ghost.patch` changes both. `ps2fullpicturetest` has 48 checks; all pass with software drawing and with the graphics card's programs at 1x, 2x and 4x on a software Vulkan driver.
-Not yet tried: the real game with the change, and a real graphics card.

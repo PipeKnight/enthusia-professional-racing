@@ -447,7 +447,7 @@ diff --git a/host/wheel.hpp b/host/wheel.hpp
 -                if (question.line >= kButtons) best.end = best.end > best.idle ? std::max(best.end, 32767 * 3 / 4) : std::min(best.end, -32768 * 3 / 4);
 -                accept(best, now);
 +            Binding &seen = question.seen;
-+            const auto far = [](const Binding &b) { return std::abs(b.end - b.idle); };
++            const auto reach = [](const Binding &b) { return std::abs(b.end - b.idle); };
 +            bool gone = !best.set() && seen.set();  // let go again
 +            if (const Device *d = gone ? find(seen) : nullptr; d && d->axes[seen.index].first) {  // a pedal on its way through the middle, or a switch that is back in it?
 +                if (std::abs(d->axes[seen.index].last) > 400) question.since = now;
@@ -455,14 +455,14 @@ diff --git a/host/wheel.hpp b/host/wheel.hpp
 +                if (!gone) return false;
 +            }
 +            if (best.set() && (!best.same_way(seen) || best.idle != seen.idle)) seen = best, question.since = now;
-+            else if (best.set() && far(best) > far(seen)) {
-+                if (far(best) > far(seen) + 700) question.since = now;
++            else if (best.set() && reach(best) > reach(seen)) {
++                if (reach(best) > reach(seen) + 700) question.since = now;
 +                seen = best;
              }
 -        } else if (travel(active.map[question.line]) < 0.1 && now - question.since >= 250) go_on(now);
 +            // held at its end, or a pedal that went to the floor and was let go
 +            if ((best.set() && now - question.since >= (axis_only ? 900u : 250u)) ||
-+                (gone && question.line >= kGas && far(seen) > (axis_only ? (std::abs(seen.idle) > 16000 ? 39000 : 19000) : distance))) {
++                (gone && question.line >= kGas && reach(seen) > (axis_only ? (std::abs(seen.idle) > 16000 ? 39000 : 19000) : distance))) {
 +                Binding b = seen;
 +                if (!axis_only) b.end = b.end > b.idle ? std::max(b.end, 32767 * 3 / 4) : std::min(b.end, -32768 * 3 / 4);
 +                accept(b, now);
