@@ -1483,3 +1483,20 @@ It was not needed in what I tried: in the five recorded laps (US disc) the game 
 
 All changes since 1.0.4 together, without a disc: `ps2highscaletest`, `ps2wheelpagetest` (34 checks), `ps2fullpicturetest` (56 checks, in software and on the card's programs at 1x, 2x and 4x), `ps2miplevelstest` and `ps2fieldmotiontest`
 (1x and 4x), all passed on a software Vulkan driver. The finished files are not checked yet.
+
+## 2027-01-01 · The finished files of 1.0.5
+
+Built from commit 1e832d0. The provenance names this commit for all six files.
+
+| | |
+| --- | --- |
+| Windows program under Wine, over an installation of 1.0.4, US disc | setup to the end, memory card, changed key and quick save kept, quick load, the full picture switched off in F1. Wine has no curl, so the archives that the setup fetches again were put there by hand; GitHub's Windows tests that step with the real program |
+| Windows program under Wine | accepts both discs, refuses another game's disc and a file that is no disc, and begins both setups |
+| AppImage over 1.0.4, both discs | setup to the end, everything of the player kept, a second start beside the first one refused |
+| Race with real keys, US disc, NVIDIA card, 2x | quick load, the first seconds of driving, F1 opened and closed. The computer was so busy that only about three seconds of the race went by |
+| The Tsukuba lap on the same card at 2x | the overview of its pictures is the same as with 1.0.4, and the same number of processor cycles |
+| Recorded laps, US disc, software drawing | five courses, all 560 pictures the same as the stored ones |
+| Steering wheel page with the finished game | as with 1.0.4: all 16 lines with one button down the whole time, then pedals, both directions, gears, handbrake and clutch in a race |
+| The same contents on all three systems | all six files, 309 files the same on the three systems, checksums right |
+
+A first try of the race was cut off: the computer stood still for eight minutes for another measurement, longer than the test allows. Not tried: a real Windows PC, a real steering wheel, a Mac with a disc, and cards of AMD and Intel.

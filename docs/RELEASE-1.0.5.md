@@ -51,13 +51,13 @@ A test program pressed the buttons and keys, on Linux and without a real screen.
 - **6x and 8x:** 6x chosen in F1 with real keys, kept after quitting and after a minute of play, back to 1x after a start that was cut off, and replaced by 3x.
 - **Double pictures:** a race at 6x in the real window, before and after the change. 8x was only compared with 4x in stored pictures.
 - **Stutter:** in five recorded laps, one on each of five courses, nothing had to be compiled while driving, with what the setup prepares.
+- **The finished files:** 1.0.5 as an update over 1.0.4, with the Windows program under Wine (US disc) and with the AppImage on Linux (both discs). The memory card, changed keys and quick saves stayed. Then the first seconds of a race with real keys on the NVIDIA card, five recorded laps, and the steering wheel page with a virtual wheel.
 
 From 1.0.4:
 
 - **Steering wheel page:** 16 kinds of made-up wheels and pedals; with 1.0.3, 11 of them got stuck or were stored wrongly. In the real window a virtual wheel answered all 16 lines while one button was down the whole time, and then it drove in a race with the US disc.
 - **Ghost car:** the start of a lap against a ghost with the European disc on an NVIDIA card (Linux), at 1x and 4x, before and after the change, and a whole lap at 2x.
 - **Car selection:** 1,200 pictures in a row with the US disc, with the full picture on and off, and the swing of the camera on the same card at 4x.
-- **The finished files of 1.0.4:** an update over 1.0.3, with the Windows program under Wine (US disc) and with the AppImage on Linux (both discs). The memory card, changed keys and quick saves stayed. Then a race with real keys on the NVIDIA card, five recorded laps, and the steering wheel page with a virtual wheel.
 
 From 1.0.3:
 
@@ -77,7 +77,7 @@ From the earlier versions:
 
 - **Start error on Windows (1.0.1):** with every build a Windows machine at GitHub starts the real program in four ways, two of them with an unusable input, and checks what it hands on.
 - **Keys:** each new key in a race, the pause menu and the options menu with the US disc, and the reverse gear. With the European disc accelerator, brake, steering, handbrake and the pause menu.
-- **Windows:** the EXE accepted both discs under Wine on Linux, refused another game's disc and a file that is no disc, and began both setups, again with 1.0.4. On a real Windows 11 PC I had set up 0.1.3 with the European disc and seen it start up to the language menu.
+- **Windows:** the EXE accepted both discs under Wine on Linux, refused another game's disc and a file that is no disc, and began both setups, again with 1.0.5. On a real Windows 11 PC I had set up 0.1.3 with the European disc and seen it start up to the language menu.
 - **Sun:** pictures from three drives on the US disc and one on the European disc are the same as without the change for quick saves.
 - **Controllers:** virtual ones only, among them all 71 models of 8BitDo from the list, two of the same model together, and one that was unplugged in a race.
 - **Widescreen:** one lap on each of the six courses that are open at first, a replay, the two other cameras and a race for two players with the US disc, and the start in Rev City with the European one. Nothing was missing at the edges.
