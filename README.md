@@ -2,7 +2,7 @@
 
 An independent port of Enthusia Professional Racing (Konami, 2005) for PlayStation 2. It compiles the game on your computer from your
 own disc and runs it in a window. It works with the US disc `SLUS-20967` and the European disc
-`SLES-53125`, both in version 1.01 of the game. The current version of the port is [1.0.4](docs/RELEASE-1.0.4.md).
+`SLES-53125`, both in version 1.01 of the game. The current version of the port is [1.0.5](docs/RELEASE-1.0.5.md).
 
 Finished versions are on the [Releases](https://github.com/PipeKnight/enthusia-professional-racing/releases) page. **The port has not been tested by hand yet**; the table below says what was tested and how.
 
@@ -58,7 +58,7 @@ On Linux and macOS, `ENTHUSIA_DATA` or `--data-dir` names another folder.
   the clutch, C changes the view, V switches the driving display, Escape pauses. In the menus Enter chooses and Escape goes back. For reverse, also with
   automatic gears, stop, press Q (L2 on a controller) and accelerate; E (R2) goes back to first gear. These keys are new in 1.0.0; a
   `keys.ini` with changed keys stays as it is.
-- **F1**, or Select and Start together, opens the menu: quick saves, picture, picture format, resolution, keys, quit.
+- **F1**, or Select and Start together, opens the menu: quick saves, picture, picture format, resolution, keys, quit. From 1.0.5 the resolutions 6x and 8x are remembered too; after a start that fails with them, the last choice from 1x to 4x counts again.
 - Controllers are known by their model, from 0.1.4 on many more through the community's list. One that is not known joins when you press a button on it. If its buttons are in the wrong places, F1, Change keys
   swaps them. If a pad has an X-input mode, that one is always known.
 - **Steering with a controller:** the game itself ignores the first quarter of the left stick. F1, Sticks and triggers (from 1.0.3) sets the

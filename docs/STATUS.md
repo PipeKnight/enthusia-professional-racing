@@ -1473,3 +1473,13 @@ Without room for four fields (made up by a test switch) 6x stays and the picture
 In a player's logs the game needs about half a processor core with Direct3D 12 and a whole one with Vulkan. On an NVIDIA card under Linux, in the rain at 6x, the busiest thread is the one that hands pictures to the card. It sits in the
 driver's call that shows the picture and reads the clock again and again until the picture is through: it waits, it does not work. The game itself needs about 11 % of a core there and the tile lists about 30 %. Whether the driver does the same
 on Windows is not known.
+
+## 2027-01-01 · Vector programs of both discs
+
+The vector code of the two accepted discs is the same byte for byte, so the setup prepares both in the same way. `tools/vectors.py` has two more rules from my port of Tokyo Xtreme Racer Zero and finds one start more, 98 instead of 97.
+It was not needed in what I tried: in the five recorded laps (US disc) the game loaded the 95 programs that the setup of 1.0.4 had made, compiled none while driving and interpreted none. Not counted with the European disc.
+
+## 2027-01-01 · Before 1.0.5
+
+All changes since 1.0.4 together, without a disc: `ps2highscaletest`, `ps2wheelpagetest` (34 checks), `ps2fullpicturetest` (56 checks, in software and on the card's programs at 1x, 2x and 4x), `ps2miplevelstest` and `ps2fieldmotiontest`
+(1x and 4x), all passed on a software Vulkan driver. The finished files are not checked yet.
