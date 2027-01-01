@@ -1508,3 +1508,11 @@ picture and sound. In ps2nr a film on a slow disk stood still 26 times without i
 
 `tools/check_package.py` builds and runs `ps2discbesidetest` on all three systems, plain and as on a busy computer, and with it the tests for the mipmap levels and for 6x and 8x. Open: Enthusia itself from power-on to a race with and without it,
 where pictures and sound have to be the same.
+
+## 2027-01-01 · A slow computer may take as long as it needs to prepare the game
+
+The setup ended each unseen race after an hour in all, also while it moved on. The game was kept, but the vector programs made so far were thrown away, so that it stuttered at first on exactly those computers. Now each new picture, each
+finished program and each line in the log counts as a sign of life, shown or not, and only an hour without any ends the step. Found in my port of Tourist Trophy.
+
+The test uses a made-up clock: with a sign of life every 100 seconds the step is ready after two hours, and one that stands still ends an hour after its last sign. With the old code it fails. Two fixed limits stay, because a setup does not
+fail by them: three minutes for the graphics card's programs, which the first start makes otherwise, and ten minutes for the one picture that decides whether the files of the build can go.

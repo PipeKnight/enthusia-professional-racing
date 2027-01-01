@@ -620,8 +620,57 @@ class Player(unittest.TestCase):
         self.assertIn("5 vector programs ready; 1 places left out", said.getvalue())
 
     def test_a_program_that_never_ends_is_stopped(self):
-        with self.assertRaises(subprocess.TimeoutExpired):
-            desktop.watch([sys.executable, "-c", "import time; time.sleep(60)"], None, subprocess.DEVNULL, lambda: None, timeout=1)
+        with tempfile.TemporaryFile() as log, self.assertRaises(subprocess.TimeoutExpired):
+            desktop.watch([sys.executable, "-c", "import time; time.sleep(60)"], None, log, lambda: None, timeout=1)
+
+    def test_only_a_standstill_ends_the_preparation_not_its_length(self):
+        """A made-up runner on a made-up clock: one sign of life every 100 seconds, for two hours or only for the first 1,000 seconds."""
+        def prepare(sign, last):
+            clock = [0]
+
+            @contextlib.contextmanager
+            def started(command, env, stdout, stderr):
+                frames, begun = command[command.index("--frames") + 1], clock[0]
+
+                def wait(_):
+                    clock[0] += 10
+                    gone = clock[0] - begun
+                    if frames != "1" and gone < 7300:
+                        if gone % 100 == 0 and gone <= last:
+                            sign(Path(command[command.index("--frames-dir") + 1]), stdout, gone)
+                        raise subprocess.TimeoutExpired(command, 1)
+                    (data / "menu.state").write_text("")
+                    stdout.write(b"[vu-live] 6 new vector programs compiled in 9.0 s (6 with jump targets)\n" if frames != "1" else b"[vu-live] loaded 6 compiled vector programs from 1 files\n")
+                    stdout.write(f"[ee] stopped after {frames} frames, 5 cycles: frame limit reached\n".encode())
+                    return 0
+                yield mock.Mock(wait=wait)
+            with tempfile.TemporaryDirectory() as temp, contextlib.redirect_stdout(io.StringIO()), mock.patch("vectors.images", return_value=[(f"{n}.bin", b"") for n in range(6)]), \
+                    mock.patch.object(desktop, "ROUTES", {"prepare": 7900}), mock.patch.object(desktop, "QUIET", 10 ** 6), \
+                    mock.patch.object(desktop.together, "started", started), mock.patch.object(desktop.time, "monotonic", lambda: clock[0]):
+                data = Path(temp)
+                try:
+                    desktop.warm(data, ["runner"], "clang++", b"")
+                except subprocess.TimeoutExpired:
+                    return "stopped", clock[0]
+                return "ready", clock[0]
+
+        def picture(folder, log, number):
+            (folder / f"frame_{number:06d}.ppm").write_text("")
+
+        def program(folder, log, number):
+            work = folder.parent / "vu/work-1/src"
+            work.mkdir(parents=True, exist_ok=True)
+            if number <= 600:
+                (work / f"vu1_{number}.cpp").write_text("void vu1_x(Vu0Regs &r, std::uint8_t *mem) {\n}\n")
+                (work / f"vu1_{number}.o").write_text("")
+
+        def line(folder, log, number):
+            log.write(b"news\n")
+            log.flush()
+        for sign in (picture, line):
+            self.assertEqual(prepare(sign, 7300), ("ready", 7310), sign.__name__)
+            self.assertEqual(prepare(sign, 1000), ("stopped", 4610), sign.__name__)
+        self.assertEqual(prepare(program, 7300), ("stopped", 4210))  # the last of the six programs came after 600 seconds
 
     def test_a_second_start_waits_for_a_setup_but_not_for_a_game(self):
         """The first one is another process that holds the real lock."""

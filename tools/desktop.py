@@ -203,17 +203,20 @@ def environment(slot, compiler, api="auto"):
 
 
 def watch(command, env, stream, look, timeout=3600):
-    """together.run() that calls look() once a second while the program runs."""
+    """together.run() that calls look() once a second while the program runs. look() returns how far it is. A slow computer may take as long as it needs:
+    only timeout seconds in a row without any news, there or in the log, end the program."""
     with together.started(command, env=env, stdout=stream, stderr=subprocess.STDOUT) as part:
-        end = time.monotonic() + timeout
+        seen, since = None, time.monotonic()
         while True:
             try:
                 status = part.wait(1)
                 break
             except subprocess.TimeoutExpired:
-                if time.monotonic() > end:
+                now = look(), os.fstat(stream.fileno()).st_size
+                if now != seen:
+                    seen, since = now, time.monotonic()
+                elif time.monotonic() - since > timeout:
                     raise
-                look()
     if status:
         raise subprocess.CalledProcessError(status, command[0])
 
@@ -274,7 +277,7 @@ def warm(slot, command, compiler, program, jobs=2):
             def look():  # minutes pass here on a slow computer; without a sign of life they look like a hang
                 nonlocal shown, reached, news
                 if name not in ROUTES:
-                    return
+                    return None
                 made = max(shown, min(programs_made(slot / "vu", log.read_text(errors="replace"), known), total)) if name == "prepare" else shown
                 picture = max(reached, picture_reached(Path(temp)))
                 if made > shown:
@@ -282,10 +285,11 @@ def warm(slot, command, compiler, program, jobs=2):
                 elif picture > reached and time.monotonic() - news >= QUIET:  # the race goes on when all programs are ready
                     text = f"Playing the start of a race unseen, picture {picture - begin} of {frames - begin}"
                 else:
-                    return
+                    return made, picture
                 shown, reached, news = made, picture, time.monotonic()
                 gone = (picture - begin) / (frames - begin)
                 progress(part + share * ((made / total + gone) / 2 if name == "prepare" and total else gone), text)
+                return made, picture
             with log.open("wb") as stream:
                 watch([*command, "--game-dir", temp, "--quick-dir", temp, "--no-record", "--misses", Path(temp) / "misses.txt",
                        "--rtc", "17000",  # the same clock for everyone
