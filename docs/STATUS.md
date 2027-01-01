@@ -1409,9 +1409,9 @@ bottom of the screen that pulses; of 24 pictures, one every 5, from the start of
 What the change costs on the same NVIDIA card, on a busy computer, so the numbers are good for a comparison only. Made-up drawing, 400 pictures each: 0.7 to 1.0 ms more at 1x, 1.7 to 1.8 at 2x, 2.5 to 3.8 at 4x. The first ten seconds of a lap
 with a ghost, without the speed limit, five runs each: 26.5 ms a picture with 1.0.3 and 29.0 with 1.0.4 at 1x, 31.6 and 32.7 at 4x. The runs differ by more than that among themselves.
 
-## 2027-01-01 · The finished files of 1.0.4
+## 2027-01-01 · Release 1.0.4
 
-Built from commit 0a64ea0. The provenance names this commit for all six files.
+Built from commit 0a64ea0 and published on 1 January 2027. The provenance names this commit for all six files.
 
 | | |
 | --- | --- |
