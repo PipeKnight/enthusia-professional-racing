@@ -1,0 +1,247 @@
+Leaves out the step into the TV field while nobody sees it (part of PS2_FULL_PICTURE=1; PS2_FULL_PICTURE_SPARE=0 draws it always).
+
+With the whole picture on the screen the game still shrinks every picture into a field for the TV, in Enthusia with 280 textured rectangles in two passes. On a
+graphics card at 6x that is one of the dearest steps of a picture, and its result is not shown. Now it is left out when it is certain to come as before: after
+several whole pictures in a row, and only when the last picture on the screen was the whole one. Each eighth is drawn all the same, so that the field is at most
+eight pictures old when it is needed again. The software renderer draws them all, as before.
+
+Needs full-picture-ghost.patch. Test: ps2fullpicturetest with PS2_FULL_PICTURE=1, on the card path without a card with PS2_GS=gpu PS2_GPU_SOFTWARE_ADAPTER=1 and a
+software Vulkan driver. No game data.
+
+diff --git a/runtime/src/gs/full_picture.hpp b/runtime/src/gs/full_picture.hpp
+--- a/runtime/src/gs/full_picture.hpp
++++ b/runtime/src/gs/full_picture.hpp
+@@ -39,7 +39,7 @@ public:
+     // What the display reads: the field buffer (block, width in 64 pixels) and the size of the picture. Two are remembered, for games that take turns.
+     void shown(bool fields, std::uint32_t fbp, std::uint32_t fbw, std::uint32_t width, std::uint32_t height) {
+         done_ = false;
+-        if (++idle_ > 2) covered_ = 0;  // half a copy that nobody finished
++        if (++idle_ > 2) covered_ = 0, row_ = 0;  // half a copy that nobody finished
+         if (recent_) --recent_;
+         if (!fields || !fbw || height % 2) return void(fbw_ = 0);
+         if (fbp != target_[0]) target_[1] = target_[0], target_[0] = fbp;
+@@ -47,8 +47,20 @@ public:
+         fbw_ = fbw, width_ = width, height_ = height;
+     }
+ 
++    // The step into the field costs time on the card, and nobody sees the field while the whole picture is shown. So it is left out when it is certain to come
++    // as before: several whole pictures in a row, and the last one was really on the screen (`spare` of draw()). Each eighth is drawn all the same, so that the
++    // field is never old when it is needed again. PS2_FULL_PICTURE_SPARE=0 draws them all.
++    static bool sparing() {
++        static const char *value = std::getenv("PS2_FULL_PICTURE_SPARE");
++        static const bool set = !(value && !std::strcmp(value, "0"));
++        return set;
++    }
++    bool spared() const { return piece_ && sparing_; }  // the shape of the last draw() need not be drawn
++    std::uint64_t spared_pictures() const { return total_; }
++
+     // Before a shape is drawn. `generation` changes with every register write that is not a vertex.
+-    Found draw(const State &s, std::uint32_t generation) {
++    Found draw(const State &s, std::uint32_t generation, bool spare = false) {
++        piece_ = false, spare_ = spare;
+         if (generation != seen_) seen_ = generation, look(s);
+         if (what_ == Drawing::elsewhere) [[likely]] return Found::nothing;
+         return what_ == Drawing::copy ? piece(s) : other();
+@@ -56,7 +68,7 @@ public:
+     // Something is written into the memory from block `at` on, by an upload or a copy.
+     Found write(std::uint32_t at) { return kept_ && at >= held_ && at < held_ + fbw_ * ((height_ / 2 + 31) / 32) * 32 ? other() : Found::nothing; }
+ 
+-    void forget() { covered_ = 0, kept_ = false, seen_ = ~seen_, what_ = Drawing::elsewhere; }
++    void forget() { covered_ = 0, kept_ = false, row_ = 0, sparing_ = false, seen_ = ~seen_, what_ = Drawing::elsewhere; }
+     std::uint32_t target() const { return held_; }
+     std::uint32_t shown_height() const { return held_height_; }  // of the display when the picture was made; the picture itself can have fewer lines
+     const Source &source() const { return source_; }
+@@ -67,7 +79,7 @@ private:
+     enum class Drawing { elsewhere, copy, over };
+ 
+     Found other() {
+-        covered_ = 0;
++        covered_ = 0, row_ = 0, sparing_ = piece_ = false;
+         if (!kept_) return Found::nothing;
+         kept_ = false;
+         return Found::gone;
+@@ -106,6 +118,7 @@ private:
+         const double aside = a.v - static_cast<double>(y0) * lines / (height_ / 2);
+         const bool fits = std::abs(du) <= 16 && aside >= -16 && aside <= 48 && std::abs(static_cast<int>(b.u) - x1 - du) <= 8 && lines % 2 == 0 && lines * 4 >= height_ / 2 * 5 && lines <= height_;
+         if (!fits) return other();
++        piece_ = true;
+         std::uint32_t weight = !blend_ ? 0x80u : solid_ ? std::min<std::uint32_t>(b.a, 0x80u) : 0u;
+         if (!weight || (weight < 0x80 && done_)) return Found::nothing;  // a second pass over the same picture
+         if (weight < 0x80 && !kept_) {  // nothing to mix it with
+@@ -121,7 +134,13 @@ private:
+         if (covered_ && covered_ < whole && (weight != filling_.weight || std::memcmp(place, last_, sizeof place) == 0) && fbp_ == fill_ && tbp_ == filling_.fbp) return filter_ = weight, Found::nothing;
+         idle_ = 0;
+         std::memcpy(last_, place, sizeof place);
+-        if ((x0 < 16 && y0 < 16) || fbp_ != fill_ || std::memcmp(&now, &filling_, sizeof now)) covered_ = 0, filter_ = 0, fill_ = fbp_, filling_ = now;
++        if ((x0 < 16 && y0 < 16) || fbp_ != fill_ || std::memcmp(&now, &filling_, sizeof now)) {
++            if (covered_ && covered_ < whole) row_ = 0;  // the one before was not finished
++            covered_ = 0, filter_ = 0, fill_ = fbp_, filling_ = now;
++            sparing_ = spare_ && kept_ && row_ >= 4 && x0 < 16 && y0 < 16 && fbp_ == held_ && now.fbp == source_.fbp && now.fbw == source_.fbw && now.psm == source_.psm && now.width == source_.width && now.height == source_.height && turn_ % 8 != 7;
++            ++turn_;
++            total_ += sparing_;
++        }
+         const auto first = [](int v) { return (v + 15) / 16; };
+         const int right = std::min(first(x1), static_cast<int>(width_)), bottom = std::min(first(y1), static_cast<int>(height_ / 2));
+         if (covered_ >= whole) return Found::nothing;
+@@ -129,12 +148,15 @@ private:
+         if (covered_ < whole) return Found::nothing;
+         source_ = now;
+         source_.weight = 0x80 - ((0x80 - weight) * (0x80 - filter_) >> 7);
+-        held_ = fbp_, held_height_ = height_, kept_ = done_ = true, recent_ = 8;
++        held_ = fbp_, held_height_ = height_, kept_ = done_ = true, recent_ = 8, ++row_;
+         return Found::whole;
+     }
+ 
+     std::uint32_t target_[2] = {}, fbw_ = 0, width_ = 0, height_ = 0, seen_ = 0, fbp_ = 0, tbp_ = 0, psm_ = 0, covered_ = 0, fill_ = 0, held_ = 0, held_height_ = 0;
+     std::uint32_t filter_ = 0;  // the strength of the second pass
++    std::uint32_t row_ = 0, turn_ = 0;      // whole pictures without a break; steps into the field so far
++    std::uint64_t total_ = 0;               // steps that were left out
++    bool piece_ = false, spare_ = false, sparing_ = false;
+     std::uint32_t recent_ = 0, idle_ = 0;  // refreshes: left, and since the last piece
+     int ofx_ = 0, ofy_ = 0, last_[4] = {};  // last_: where the last piece went
+     bool decal_ = false, blend_ = false, solid_ = false, kept_ = false;
+diff --git a/runtime/src/gs/gpu/gpu.cpp b/runtime/src/gs/gpu/gpu.cpp
+--- a/runtime/src/gs/gpu/gpu.cpp
++++ b/runtime/src/gs/gpu/gpu.cpp
+@@ -7162,6 +7162,9 @@ std::uint32_t display_params(const DisplaySource &src, std::uint32_t scratch_at,
+ 
+ void drop_full() { g_full.kept = false; }
+ 
++std::atomic<bool> g_full_shown{false};  // the picture that was shown last was the kept one
++bool full_shown() { return g_full.kept && g_full_shown.load(std::memory_order_relaxed); }
++
+ void hold_full(const DisplaySource &full, std::uint32_t target, std::uint32_t shown_height) {
+     DisplaySource now = full;
+     now.over = field_base(g_full.field);
+@@ -7497,6 +7500,7 @@ bool present(const DisplaySource &shown) {
+     g_last_src = shown;
+     apply_pending_scale();
+     const bool full = full_for(shown);
++    g_full_shown.store(full, std::memory_order_relaxed);
+     const DisplaySource &src = full ? g_full.src : shown;
+     static PresentLog log;
+     const double flush0 = log.flush, acquire0 = log.acquire, submit0 = log.submit, present0 = log.present;
+@@ -7818,6 +7822,7 @@ bool display_async(const DisplaySource &shown, std::vector<std::uint32_t> &rgba,
+     g_last_src = shown;
+     apply_pending_scale();
+     const bool held = full_for(shown);
++    g_full_shown.store(held, std::memory_order_relaxed);
+     const DisplaySource src = held ? g_full.src : shown;
+ #ifdef __EMSCRIPTEN__
+     wgpuInstanceProcessEvents(g_instance);
+@@ -7958,6 +7963,7 @@ bool display(const DisplaySource &shown, std::vector<std::uint32_t> &rgba, std::
+     apply_pending_scale();
+     flush_all();
+     const bool full = full_for(shown);
++    g_full_shown.store(full, std::memory_order_relaxed);
+     const DisplaySource src = full ? g_full.src : shown;
+     if (!full) push_display(src, 0, display_params(src, 0));
+     submit();
+diff --git a/runtime/src/gs/gpu/gpu.hpp b/runtime/src/gs/gpu/gpu.hpp
+--- a/runtime/src/gs/gpu/gpu.hpp
++++ b/runtime/src/gs/gpu/gpu.hpp
+@@ -71,6 +71,7 @@ bool present(const DisplaySource &src);
+ // place of that buffer until drop_full() or a change of the display. `shown_height`: what the display asks for, which can be more lines.
+ void hold_full(const DisplaySource &full, std::uint32_t target, std::uint32_t shown_height);
+ void drop_full();
++bool full_shown();  // the picture on the screen is the kept one
+ // Shapes on every other line (gs.cpp, HalfLines): half_begin keeps a copy of graphics memory at..at+bytes, half_end mixes every word that has changed
+ // since half and half with it. false: not possible here, and nothing is kept.
+ bool half_begin(std::uint32_t at, std::uint32_t bytes);
+diff --git a/runtime/src/gs/gs.cpp b/runtime/src/gs/gs.cpp
+--- a/runtime/src/gs/gs.cpp
++++ b/runtime/src/gs/gs.cpp
+@@ -908,6 +908,8 @@ static void full_found(FullPicture::Found found) {
+         }
+ }
+ 
++std::uint64_t full_picture_spared() { return g_full_picture.spared_pictures(); }
++
+ static void full_forget() {
+     g_full_picture.forget();
+     full_found(FullPicture::Found::gone);
+@@ -987,9 +989,14 @@ static void full_shown(const DisplayRegs &r) {
+         if (g_full_on) [[unlikely]] {
+             if (!(mask & 2u)) half_end();
+             else if (half_begin(s)) s.scanmsk = 0;
++#ifdef PS2_GPU
++            full_found(g_full_picture.draw(s, g_setup_generation, FullPicture::sparing() && gpu_on() && !cpu_raster() && gpu::full_shown()));
++#else
+             full_found(g_full_picture.draw(s, g_setup_generation));
++#endif
+         }
+-        if (!trace::any() || trace::draw(s, needed)) {
++        if (g_full_on && g_full_picture.spared()) [[unlikely]] {  // nobody sees the field
++        } else if (!trace::any() || trace::draw(s, needed)) {
+             if (cpu_raster() && test_draws_now()) raster::draw(s, s.queue, needed);
+ #ifdef PS2_GPU
+             if (gpu_on()) gpu::draw(s, s.queue, needed);
+diff --git a/tests/full_picture.cpp b/tests/full_picture.cpp
+--- a/tests/full_picture.cpp
++++ b/tests/full_picture.cpp
+@@ -3,11 +3,13 @@
+ #include <cstdio>
+ #include <cstdlib>
+ #include <algorithm>
++#include <string>
+ #include <vector>
+ 
+ #include "gs/gs.hpp"
+ #include "ps2/os.hpp"
+ 
++namespace ps2::gs { std::uint64_t full_picture_spared(); }
+ using namespace ps2;
+ 
+ namespace {
+@@ -28,10 +30,10 @@ bool shown(std::vector<std::uint32_t> &rgba, std::uint32_t &w, std::uint32_t &h)
+     rgba.swap(out), w = 640, h /= g_scale;
+     return true;
+ }
+-void check(bool good, const char *what) {
++void check(bool good, const std::string &what) {
+     ++g_checks;
+     if (!good) ++g_failed;
+-    std::printf("  [%s] %s\n", good ? "ok" : "FAIL", what);
++    std::printf("  [%s] %s\n", good ? "ok" : "FAIL", what.c_str());
+ }
+ 
+ constexpr std::uint32_t kField = 0x000, kPicture = 0xA00, kOther = 0x2000;
+@@ -224,6 +226,38 @@ int main() {
+     set_full_picture(true), halves();
+     fresh(23);
+     check(full_picture() && full_picture_offered(), "switched on again: the whole picture is back");
++    // Nobody sees the field while the whole picture is shown: with a graphics card the step into it is left out, but for each eighth
++    {
++        const bool card = std::string(std::getenv("PS2_GS")) != "cpu", off = std::getenv("PS2_FULL_PICTURE_SPARE") && std::getenv("PS2_FULL_PICTURE_SPARE")[0] == '0';
++        bool good = true;
++        const auto run = [&](int from, int count) {
++            const std::uint64_t before = gs::full_picture_spared();
++            for (int i = 0; i < count; ++i) { Shrink k; k.odd = i & 1; picture(from + i), shrink(k); good = whole(from + i) && good; }
++            return static_cast<int>(gs::full_picture_spared() - before);
++        };
++        const int first = run(200, 8), later = run(210, 64);
++        check(good && (card && !off ? first <= 4 && later == 56 : first + later == 0), "72 pictures, all whole; steps into the field left out: " + std::to_string(first) + " of 8, then " + std::to_string(later) + " of 64");
++        for (int last = 30; last < 39; ++last) {  // how old is the field when it is needed after all?
++            static int shade = 0;
++            for (int i = 0; i < last; ++i) frame(kPicture, 0), gs::write(0x00, 6), colour(static_cast<std::uint32_t>(shade = (shade + 2) % 200), 0x80), corner(0, 0, 0, 0), corner(10240, 7168, 0, 0), shrink({}), halves();
++            frame(kField, 1), gs::write(0x00, 6), colour(0x00FF00, 0x80), corner(160, 160, 0, 0), corner(1600, 1600, 0, 0);
++            std::vector<std::uint32_t> rgba;
++            std::uint32_t w = 0, h = 0;
++            good = shown(rgba, w, h) && good;
++            const int seen = static_cast<int>(rgba[20 * w + 20] >> 8 & 255u), red = static_cast<int>(rgba[300 * w + 500] & 255u), newest = shade * 0x88 / 128, age = shade >= 20 ? (newest - red + 1) * 128 / 0x88 / 2 : 0;
++            if (seen != 255 || age > 8 || age < 0) good = false, std::printf("  over the field: green %d, field %d, newest %d\n", seen, red, newest);
++        }
++        check(good, "something drawn over the field: it is shown at once, over a field of the last eight pictures");
++        const int again = run(300, 4);
++        check(good && !again, "and the next pictures are drawn in full until it is certain again");
++        gs::reset(), setup(), screen(kField), halves();
++        for (int i = 0; i < 9; ++i) picture(330 + i), shrink({}), whole(330 + i);
++        const std::uint64_t before = gs::full_picture_spared();
++        gs::write_privileged(0x12000020, 3), set_full_picture(false), halves();
++        for (int i = 0; i < 5; ++i) picture(340 + i), shrink({}), halves();
++        check(gs::full_picture_spared() == before && !whole(344), "switched off: every step into the field is drawn");
++        set_full_picture(true), halves();
++    }
+     if (g_uneven) std::printf("  %d finer pixels differ from their neighbours\n", g_uneven);
+     std::printf("full picture test: %d checks, %d failed\n", g_checks, g_failed);
+     return g_failed != 0;

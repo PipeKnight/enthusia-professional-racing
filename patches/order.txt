@@ -151,3 +151,4 @@ field-motion-ultra.patch
 disc-beside.patch
 even-shrink.patch
 wheel-centre.patch
+full-picture-spare.patch

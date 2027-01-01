@@ -1549,7 +1549,9 @@ them together. The filter takes the lines 2y - 1 and 2y instead of 2y and 2y + 1
 | A whole lap of Tsukuba to the result, and every camera view and the pause there and on Marco Strada, 1x | drawn in one piece, no seam in the middle |
 | The replay after that lap, 1x | the same |
 
-Open: the player sees the line in races too. I could not reproduce that. Not tried: a real graphics card, 6x and 8x with the game, the European disc.
+The European disc at 50 Hz does the same. At 4x on the software driver the decal on the car's wing is broken before and whole after. Of 130 pictures from there into the race in Rev City at 1x, only the 26 of the car selection change.
+
+Open: the player sees the line in races too. I could not reproduce that. Not tried: a real graphics card, and 6x and 8x with the game.
 
 ## 2027-01-01 · The steering counts from the middle of the wheel's axis
 
@@ -1557,3 +1559,30 @@ The page "Steering wheel" took the place where the wheel stood as its centre. A 
 measured as before. A `wheel.ini` with a shifted centre is put right when it is read. Two more faults went with it: with the wheel at one of its stops the page got stuck, and a wheel turned only half way became full lock at half a turn.
 
 `ps2wheelpagetest` has 47 checks with virtual wheels: all pass, and 13 of them fail with the page of 1.0.5. Not tried: a real wheel. A wheel whose axis does not reach its ends gets no full lock; `wheel.ini` has a range for that.
+
+## 2027-01-01 · What the game sends to a steering wheel
+
+Recorded with `PS2_WHEEL_FFB=trace` in a race in Rev City, US disc, with a made-up driver. Nothing of it reaches a real wheel: force feedback stays off.
+
+- **Driving Force Pro** (what the wheel layout uses): three forces at once. A spring towards a centre that moves with the front wheels, a damper that is strong at a standstill and weaker at speed, and jolts, up to about 20 of 127 on the road and
+  up to the full 127 in crashes.
+- **Driving Force:** one constant force every 8 ms, in which the game has worked all that out itself.
+- When the game sets the wheel up, it turns it with 60 % of its force for three seconds to one side and then to the other. A strong wheel must never get that.
+
+`ps2/wheel_feedback.hpp` understands the constant force only. With the Driving Force Pro that would be the jolts without the pull of the steering, so the spring and the damper have to come first.
+
+## 2027-01-01 · A step that nobody sees is left out
+
+With the whole picture on the screen the game still shrinks every picture into a field for the TV. In the records of an NVIDIA card at 6x that step is the first of every picture and no small one:
+
+| Scene, 6x | Whole picture | This step |
+| --- | --- | --- |
+| Tsukuba, dry | 16.5 ms | 2.4 ms, 15 % of the time |
+| Marco Strada, rain | 23.4 ms | 2.3 ms, 10 % |
+| Car selection with the camera swing | 34.6 ms | 2.0 ms, 7 % |
+
+`patches/full-picture-spare.patch` draws it only in every eighth picture, and always while the whole picture is not certain to be shown (`PS2_FULL_PICTURE_SPARE=0` draws it always). On average that should save seven eighths of these shares;
+the one picture in eight takes as long as before. The times come from a busy computer and from before the change. **The time with the change is not measured on a card yet.**
+
+- `ps2fullpicturetest`: 60 checks pass in software and with the card's renderer on a software driver at 1x and 2x; 56 of 64 steps are left out.
+- European disc, card's renderer on a software driver at 1x: all 1,700 pictures from the car selection over the loading screen into the race and the pause menu are the same with and without it.
