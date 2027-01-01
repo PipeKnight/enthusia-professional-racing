@@ -1461,3 +1461,15 @@ On an NVIDIA card (Linux, Vulkan), the sum of all steps of a picture, the middle
 shape by shape against all in one go, at 1x, 2x and 4x.
 
 Not tried: Direct3D 12, Metal, other graphics cards, and what the change brings in pictures a second on a player's computer. The load of the processor did not change.
+
+## 2027-01-01 · 6x and 8x with the full picture off
+
+With "Full picture" off, two fields lie on top of each other at 6x and 8x, so that moving things were visible twice. `patches/field-motion-ultra.patch`, from my port of Tokyo Xtreme Racer Zero, keeps four fields there as at the lower
+resolutions. Seen in the real window at 6x in a race (US disc, NVIDIA card, Linux): before, the last digits of the clock were two numbers in one place and thin poles were double; now they look as at 4x. With the full picture on nothing changes.
+Without room for four fields (made up by a test switch) 6x stays and the picture is the same as before. 8x was only captured, not looked at in the window.
+
+## 2027-01-01 · What the extra processor load on Vulkan is
+
+In a player's logs the game needs about half a processor core with Direct3D 12 and a whole one with Vulkan. On an NVIDIA card under Linux, in the rain at 6x, the busiest thread is the one that hands pictures to the card. It sits in the
+driver's call that shows the picture and reads the clock again and again until the picture is through: it waits, it does not work. The game itself needs about 11 % of a core there and the tile lists about 30 %. Whether the driver does the same
+on Windows is not known.
