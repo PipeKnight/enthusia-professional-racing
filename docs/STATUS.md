@@ -1421,3 +1421,21 @@ Built from commit 0a64ea0 and published on 1 January 2027. The provenance names 
 | Recorded laps, US disc, software drawing | five courses, all 560 pictures the same as the stored ones |
 | Steering wheel page with the finished game | a virtual wheel answered all 16 lines with one button down the whole time, one line asked again and emptied after a restart in full screen, then pedals, both directions, gears, handbrake and clutch in a race. In a first try the page came up so late on the busy computer that the made-up wheel was already turned; the test turns it later now |
 | The same contents on all three systems | all six files, 306 files the same on the three systems, checksums right |
+
+## 2027-01-01 · 6x and 8x stay chosen
+
+A player asked why 6x has to be chosen again at every start. That was on purpose: only 1x to 4x were written to `keys.ini`, because a graphics card that cannot start with 6x leaves no menu to go back in.
+
+`patches/keep-high-scale.patch` keeps them on a line of their own, `high_scale`. The game takes the line out before the graphics start, and writes it back when pictures have been shown for a minute or the game is quit. After a start that fails,
+the line `scale` (1x to 4x) counts again.
+
+Tried with the US disc in a real window on an NVIDIA card (Linux), with real keys:
+
+| | |
+| --- | --- |
+| 6x chosen in F1, game quit | the next start has 6x, also when the game was quit right after the choice |
+| The start with 6x killed half a second after it began | the next start has 1x |
+| Left running with 6x | the line stands again after about a minute |
+| 3x chosen afterwards | 6x is gone, 3x is there at the next start |
+
+20 checks without a window: `ps2highscaletest`. Not tried: Windows, where a start at 4x or more asks for Vulkan first, and a graphics card that really fails with 6x.

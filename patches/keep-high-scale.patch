@@ -1,0 +1,289 @@
+Keeps 6 and 8 times the resolution from one start to the next. Until now they counted only until the game was quit, as a safeguard: a graphics card
+that cannot start with them leaves no menu to go back in.
+
+They get a line of their own in keys.ini, high_scale, beside 'scale' (1 to 4). The game takes it out before the graphics start and writes it back when
+pictures have been shown for a minute or the game is quit. After a start that fails, hangs or is killed the line is missing and 'scale' counts.
+
+Test without a window: ps2highscaletest. No game data.
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -861,6 +861,10 @@ if(PS2_GENERATED)
+         add_executable(ps2wheelpagetest EXCLUDE_FROM_ALL tests/wheel_page.cpp)
+         target_include_directories(ps2wheelpagetest PRIVATE host)
+         target_link_libraries(ps2wheelpagetest PRIVATE ps2runtime SDL2::SDL2)
++        # 6 and 8 times the resolution from one start to the next (host/high_scale.hpp): cmake --build build --target ps2highscaletest
++        add_executable(ps2highscaletest EXCLUDE_FROM_ALL tests/high_scale.cpp host/keymap.cpp)
++        target_include_directories(ps2highscaletest PRIVATE host)
++        target_link_libraries(ps2highscaletest PRIVATE ps2runtime SDL2::SDL2)
+         # the start without a usable sound driver (no game data, no display): cmake --build build --target ps2startsdltest
+         add_executable(ps2startsdltest EXCLUDE_FROM_ALL tests/start_sdl.cpp)
+         target_include_directories(ps2startsdltest PRIVATE host)
+diff --git a/host/high_scale.hpp b/host/high_scale.hpp
+new file mode 100644
+--- /dev/null
++++ b/host/high_scale.hpp
+@@ -0,0 +1,44 @@
++// 6 and 8 times the console's resolution from one start to the next. Such a choice can be too much for a graphics card, and a game that does not
++// start cannot be set back in its menu. So it has a line of its own in keys.ini, high_scale, next to 'scale' (1 to 4). That line is taken out before
++// the graphics start, and written back when pictures have been shown that way for a minute or the game is quit. After a start that
++// fails or hangs the line is missing, and 'scale' counts again. No window and no file in here: tests/high_scale.cpp.
++#pragma once
++
++#include <algorithm>
++
++namespace high_scale {
++
++constexpr double kProven = 60.0;  // seconds of pictures
++
++constexpr bool is_high(int scale) { return scale == 6 || scale == 8; }
++
++class Keeper {
++public:
++    // The choice of the last run, or the player's in the menu (`works`: the graphics have already switched to it, so a quit right after it keeps
++    // it). True: a line that stands in the file has to be taken out.
++    bool choose(int scale, bool works = false) {
++        const bool stands = kept_;
++        wanted_ = is_high(scale) ? scale : 0, shown_ = works ? 0.001 : 0.0, kept_ = false;
++        return stands;
++    }
++    // A picture was shown at `scale`, `seconds` after the one before. True once: write the line now.
++    bool picture(int scale, double seconds) {
++        if (!wanted_ || kept_) return false;
++        if (scale != wanted_) return wanted_ = 0, false;  // the graphics gave it up
++        shown_ += std::clamp(seconds, 0.001, 0.25);       // a loading stall proves nothing
++        return kept_ = shown_ >= kProven;
++    }
++    // The game is quit in the ordinary way. True: write the line now.
++    bool quit() {
++        if (!wanted_ || kept_ || shown_ <= 0) return false;
++        return kept_ = true;
++    }
++    int scale() const { return wanted_; }
++
++private:
++    int wanted_ = 0;
++    double shown_ = 0;
++    bool kept_ = false;  // the line stands in the file
++};
++
++}  // namespace high_scale
+diff --git a/host/keymap.cpp b/host/keymap.cpp
+--- a/host/keymap.cpp
++++ b/host/keymap.cpp
+@@ -162,6 +162,8 @@ std::string with_look(const std::string &file_text, int look) { return with_line
+ 
+ std::string with_scale(const std::string &file_text, int scale) { return with_line(file_text, "scale", "scale = " + std::to_string(scale)); }
+ 
++std::string with_high_scale(const std::string &file_text, int scale) { return with_line(file_text, "highscale", "high_scale = " + (scale ? std::to_string(scale) : std::string("off"))); }
++
+ const char *sharp_2d_word(int sharp) {
+     static const char *const kWords[] = {"soft", "sharp", "sharpest"};
+     return kWords[sharp >= 0 && sharp <= 2 ? sharp : 1];
+@@ -364,6 +366,12 @@ void parse(const std::string &text, Config &config, std::vector<std::string> &pr
+             else bad("scale is 1, 2, 3 or 4, ignored");
+             continue;
+         }
++        if (name == "highscale") {
++            const std::string v = squash(value);
++            config.high_scale = v == "6" || v == "8" ? v[0] - '0' : 0;
++            if (!config.high_scale && v != "off") bad("high_scale is 6, 8 or off, ignored");
++            continue;
++        }
+         if (name == "mixheadroomdb") {
+             int found = -1;
+             for (int db = 0; db <= 12; db += 3)
+@@ -498,6 +506,9 @@ std::string default_file_text() {
+         "\n# The inner resolution: 1, 2, 3 or 4 times the console's (sharper, and more work for the graphics chip). Used when the game\n"
+         "# starts; the quick menu (F1) writes it here. The environment variable PS2_SCALE, when it is set, wins over this line.\n"
+         "# scale = 1\n"
++        "# 6 or 8 times stands on a line of its own. The game takes it out while it starts and writes it back once the picture has run for a\n"
++        "# minute or you quit, so that after a start that fails the line above counts again.\n"
++        "# high_scale = 6\n"
+         "\n# Less input lag: on lets no picture wait to be drawn, so a press shows sooner; it can cost speed on slow computers. The quick\n"
+         "# menu (F1) writes it here. PS2_PICTURE_QUEUE (0, 1 or 2 waiting pictures), when it is set, wins.\n"
+         "# less_lag = on\n"
+diff --git a/host/keymap.hpp b/host/keymap.hpp
+--- a/host/keymap.hpp
++++ b/host/keymap.hpp
+@@ -52,6 +52,7 @@ struct Config {
+     double mouse_deadzone = 0; // 0 to 0.9: how far the stick jumps out as soon as the mouse moves
+     int look = -1;             // the picture look (F2) written in keys.ini, -1 when the file has no 'look' line
+     int scale = 0;             // the inner resolution (1 to 4 times the console's) used at the next start, 0 when the file has no 'scale' line
++    int high_scale = 0;        // 6 or 8 times, kept apart from `scale` (host/high_scale.hpp), 0 without the line or with "off"
+     int headroom_db = 0;
+     int sharp_2d = -1;         // how upscaled 2D art is filtered (0 soft, 1 sharp, 2 sharpest) at the next start, -1 when the file has no line
+     display_settings::Values display;  // VSync, speed display, window size
+@@ -70,6 +71,7 @@ const char *look_word(int look);           // the word written in keys.ini
+ std::string with_look(const std::string &file_text, int look);
+ // the same for the 'scale' line (the quick menu's resolution, used when the game starts the next time)
+ std::string with_scale(const std::string &file_text, int scale);
++std::string with_high_scale(const std::string &file_text, int scale);  // 6 or 8; 0 writes "off"
+ // the same for the 'sharp_2d' line (the quick menu's 2D art filter, used when the game starts the next time)
+ std::string with_headroom(const std::string &text, int db);
+ // the same for any line: `name` as it stands in the file, `key` without blanks and underlines
+diff --git a/host/window.cpp b/host/window.cpp
+--- a/host/window.cpp
++++ b/host/window.cpp
+@@ -1,4 +1,5 @@
+ #include "auto_scale.hpp"
++#include "high_scale.hpp"
+ #include "window.hpp"
+ #include "big_stack_thread.hpp"
+ #include "analog_feel.hpp"
+@@ -196,6 +197,7 @@ int g_stick_step[2] = {};  // the left stick moving the highlight: -1 up, 1 down
+ int g_scale_now = 1, g_scale_next = 1;
+ AutoScale g_auto_scale;
+ bool g_scale_transient = false;
++high_scale::Keeper g_high_scale;  // 6 and 8 times from one start to the next
+ int g_menu_scale = 0;
+ bool g_scale_locked = false;  // PS2_SCALE was set before the start: keys.ini does not count
+ // The filter of upscaled 2D art (PS2_SHARP_2D: 0 soft, 1 sharp, 2 sharpest), the same way: this run's and keys.ini's for the next start.
+@@ -1275,6 +1277,11 @@ void rewrite_keys_file(const std::function<std::string(const std::string &)> &ch
+     }
+ }
+ 
++void keep_high_scale(int scale) {
++    rewrite_keys_file([scale](const std::string &t) { return keymap::with_high_scale(t, scale); }, "resolution");
++    if (scale) std::fprintf(stderr, "[video] %dx is kept for the next start\n", scale);
++}
++
+ // F2: the next look (step -1: the one before, from the quick menu). The title says which one, and the choice goes into keys.ini (the
+ // other lines of the file stay as they are).
+ void cycle_look(int step = 1) {
+@@ -1540,6 +1547,7 @@ void close_menu(const char *why) {
+             g_auto_scale.enabled = false;
+             g_scale_transient = requested > 4;
+             g_scale_now = g_scale_next = static_cast<int>(requested);
++            if (g_high_scale.choose(g_scale_next, true)) keep_high_scale(0);
+             if (!g_scale_transient) g_keys.scale = g_scale_next;
+             if (!g_scale_transient) rewrite_keys_file([](const std::string &t) { return keymap::with_scale(t, g_scale_next); }, "resolution");
+             std::fprintf(stderr, "[menu] applied final resolution %dx\n", g_scale_next);
+@@ -2438,6 +2446,10 @@ void show_speed() {
+             std::fprintf(stderr, "[video] Auto scale requested 1x after sustained slow refreshes\n");
+         }
+     }
++    static std::uint64_t last_picture = 0;
++    const double since = last_picture ? static_cast<double>(now - last_picture) / static_cast<double>(SDL_GetPerformanceFrequency()) : 0.0;
++    last_picture = now;
++    if (!g_menu.is_open() && g_high_scale.picture(cur_scale, since)) keep_high_scale(cur_scale);
+     if (cur_scale != g_scale_now && g_scale_transient) {
+         g_scale_now = g_scale_next = cur_scale;
+     } else if (cur_scale != g_scale_now) {
+@@ -2856,7 +2868,12 @@ bool open_window(bool fullscreen) {
+     // The inner resolution: PS2_SCALE when it is set, else the 'scale' line of keys.ini (the quick menu writes it), else 1. It is read
+     // when the graphics start (run_window, after this), so setting it here is in time.
+     g_scale_locked = !ps2::os::env("PS2_SCALE").empty();
+-    if (!g_scale_locked && g_keys.scale >= 1 && g_keys.scale <= 4) {
++    if (!g_scale_locked && g_keys.high_scale) {
++        ps2::os::set_env("PS2_SCALE", std::to_string(g_keys.high_scale));
++        g_high_scale.choose(g_keys.high_scale);
++        std::fprintf(stderr, "[video] resolution %dx from %s (high_scale = %d)\n", g_keys.high_scale, g_keys_path.c_str(), g_keys.high_scale);
++        keep_high_scale(0);  // until it has proved itself in this run
++    } else if (!g_scale_locked && g_keys.scale >= 1 && g_keys.scale <= 4) {
+         ps2::os::set_env("PS2_SCALE", std::to_string(g_keys.scale));
+         std::fprintf(stderr, "[video] resolution %dx from %s (scale = %d)\n", g_keys.scale, g_keys_path.c_str(), g_keys.scale);
+     }
+@@ -3218,6 +3235,7 @@ int run_window(const std::function<int()> &emulate) {
+         if (idle) waits().idle.store(waits().idle.load() + WaitLog::ms(t1));
+     }
+     emulation.join();
++    if (g_high_scale.quit()) keep_high_scale(g_high_scale.scale());
+     ps2::flush_memory_card();
+     finish_audio();
+ #ifdef __APPLE__
+diff --git a/tests/high_scale.cpp b/tests/high_scale.cpp
+new file mode 100644
+--- /dev/null
++++ b/tests/high_scale.cpp
+@@ -0,0 +1,89 @@
++// 6 and 8 times the resolution from one start to the next (host/high_scale.hpp, the line high_scale of keys.ini). No window, no game data.
++#include "../host/high_scale.hpp"
++#include "../host/keymap.hpp"
++
++#include <cstdio>
++#include <string>
++#include <vector>
++
++int failed = 0;
++void check(bool ok, const char *what) {
++    if (!ok) ++failed;
++    std::printf("%s %s\n", ok ? "ok    " : "FAILED", what);
++}
++
++keymap::Config read(const std::string &text, std::size_t *problems = nullptr) {
++    keymap::Config c = keymap::defaults();
++    std::vector<std::string> p;
++    keymap::parse(text, c, p);
++    if (problems) *problems = p.size();
++    return c;
++}
++
++int main() {
++    const std::string file = keymap::with_scale(keymap::default_file_text(), 2);
++    std::size_t problems = 9;
++    check(read(file, &problems).high_scale == 0 && !problems, "a file without the line");
++    const std::string six = keymap::with_high_scale(file, 6);
++    check(read(six, &problems).high_scale == 6 && read(six).scale == 2 && !problems, "6 stands beside the ordinary choice");
++    check(read(keymap::with_high_scale(six, 8)).high_scale == 8, "8 replaces 6");
++    check(read(keymap::with_high_scale(six, 0), &problems).high_scale == 0 && !problems, "taken out");
++    check(read(keymap::with_high_scale(six, 0)).scale == 2, "and the ordinary choice stays");
++    check(read(file + "high_scale = 5\n", &problems).high_scale == 0 && problems == 1, "5 is refused, with a message");
++
++    // starts, with the file as the window code treats it
++    std::string now = six;
++    const auto start = [&](high_scale::Keeper &k) {
++        const int high = read(now).high_scale;
++        k.choose(high);
++        if (high) now = keymap::with_high_scale(now, 0);
++        return high ? high : read(now).scale;
++    };
++    const auto show = [&](high_scale::Keeper &k, int scale, int pictures, double seconds) {
++        for (int i = 0; i < pictures; ++i)
++            if (k.picture(scale, seconds)) now = keymap::with_high_scale(now, k.scale());
++    };
++    {
++        high_scale::Keeper k;
++        check(start(k) == 6 && read(now).high_scale == 0, "a start with 6 takes the line out first");
++        high_scale::Keeper next;
++        check(start(next) == 2, "after a start that failed the ordinary choice counts");
++    }
++    now = six;
++    {
++        high_scale::Keeper k;
++        start(k), show(k, 6, 59 * 40, 0.025);
++        check(read(now).high_scale == 0, "59 seconds at 40 pictures a second are not enough");
++        show(k, 6, 2 * 40, 0.025);
++        check(read(now).high_scale == 6, "after a minute the line stands again");
++        check(!k.quit(), "and is not written again at the end");
++    }
++    {
++        high_scale::Keeper k;
++        check(start(k) == 6, "the next start has it");
++        show(k, 6, 10, 0.016);
++        check(k.quit(), "a short run that is quit keeps it");
++    }
++    {
++        high_scale::Keeper k;
++        k.choose(6);
++        check(!k.quit(), "a start without a picture: not kept");
++        high_scale::Keeper menu;
++        menu.choose(6, true);
++        check(menu.quit(), "chosen in the menu and quit at once: kept");
++        show(k, 6, 20, 30.0);
++        check(!k.picture(6, 30.0) && k.scale() == 6, "long stalls do not count as proof");
++        k.picture(1, 0.016);
++        check(k.scale() == 0 && !k.quit(), "the graphics went back to 1x: not kept");
++    }
++    {
++        high_scale::Keeper k;
++        k.choose(6), k.picture(6, 0.016), k.quit();
++        check(k.choose(4) && !k.quit(), "an ordinary choice takes a line out that stands");
++        check(!k.choose(3), "and only once");
++        k.choose(8), k.picture(8, 0.016);
++        check(k.quit() && k.scale() == 8, "8 works the same way");
++    }
++    std::printf(failed ? "%d FAILED\n" : "all passed\n", failed);
++    return failed ? 1 : 0;
++}
