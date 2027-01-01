@@ -1402,3 +1402,22 @@ Two faults of 1.0.3, reported by a player, both with "Full picture" on:
 | Whole lap against the ghost, same card, 2x | 2'09"226 against the ghost's 2'10"133, 83 pictures, all different, 21 of them looked at |
 
 An earlier form of the patch (commit 4c49202) stopped the real game's picture: the made-up test drew the two passes one after the other, the game draws them piece by piece. The test does both now.
+
+What the patch does not get right: a shape that the game draws after the ghost and that lies behind it. On a television it shows on every other line, here the ghost hides it completely. With the European disc this is an orange strip at the
+bottom of the screen that pulses; of 24 pictures, one every 5, from the start of a lap, it was missing in two, while the ghost drives through the player's car.
+
+What the change costs on the same NVIDIA card, on a busy computer, so the numbers are good for a comparison only. Made-up drawing, 400 pictures each: 0.7 to 1.0 ms more at 1x, 1.7 to 1.8 at 2x, 2.5 to 3.8 at 4x. The first ten seconds of a lap
+with a ghost, without the speed limit, five runs each: 26.5 ms a picture with 1.0.3 and 29.0 with 1.0.4 at 1x, 31.6 and 32.7 at 4x. The runs differ by more than that among themselves.
+
+## 2027-01-01 · The finished files of 1.0.4
+
+Built from commit 0a64ea0. The provenance names this commit for all six files.
+
+| | |
+| --- | --- |
+| Windows program under Wine, over an installation of 1.0.3, US disc | setup to the end, memory card, changed key and quick save kept, quick load, the full picture switched off in F1 and stored, the page Steering wheel without a wheel. Wine has no curl, so the three archives that the setup fetches again were put there by hand; GitHub's Windows tests that step with the real program |
+| AppImage over 1.0.3, both discs | setup to the end, everything of the player kept, start with the card |
+| Race with real keys, US disc, NVIDIA card, 2x | driven into the tunnel, F1 opened and closed |
+| Recorded laps, US disc, software drawing | five courses, all 560 pictures the same as the stored ones |
+| Steering wheel page with the finished game | a virtual wheel answered all 16 lines with one button down the whole time, one line asked again and emptied after a restart in full screen, then pedals, both directions, gears, handbrake and clutch in a race. In a first try the page came up so late on the busy computer that the made-up wheel was already turned; the test turns it later now |
+| The same contents on all three systems | all six files, 306 files the same on the three systems, checksums right |

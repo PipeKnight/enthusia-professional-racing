@@ -51,13 +51,14 @@ A test program pressed the buttons and keys, on Linux and without a real screen.
 - **Steering wheel page:** 16 kinds of made-up wheels and pedals; with 1.0.3, 11 of them got stuck or were stored wrongly. In the real window a virtual wheel answered all 16 lines while one button was down the whole time, and then it drove in a race with the US disc.
 - **Ghost car:** the start of a lap against a ghost with the European disc on an NVIDIA card (Linux), at 1x and 4x, before and after the change, and a whole lap at 2x.
 - **Car selection:** 1,200 pictures in a row with the US disc, with the full picture on and off, and the swing of the camera on the same card at 4x.
+- **The finished files:** 1.0.4 as an update over 1.0.3, with the Windows program under Wine (US disc) and with the AppImage on Linux (both discs). The memory card, changed keys and quick saves stayed. Then a race with real keys on the NVIDIA card, five recorded laps, and the steering wheel page with a virtual wheel.
 
 From 1.0.3:
 
 - **Steering wheel:** a virtual wheel answered all 16 questions in the real window, the settings were there after a restart in full screen, and then it drove in a race with the US disc: half and full pedals, both directions, gears, handbrake and clutch.
 - **Full lock:** the angle of the front wheels measured at a standstill and at 27, 50 and 80 mph with the US disc, and both wheels after a quick save from an earlier version.
 - **Sharper picture:** races with both discs, the options menu and the logos, at 1x and 3x, and a quick save and load. The switch in F1 with real keys in a race on Linux and at the start of the game with the Windows program under Wine; it was still off at the next start.
-- **The finished files:** a whole setup with the Windows program under Wine (US disc), and one from the Linux package with the European disc; a start with every setting for RecompLauncher; the AppImage of 1.0.3 as an update over 1.0.2, which kept the memory card, changed keys and quick saves of both discs.
+- **The finished files:** a whole setup with the Windows program under Wine (US disc), and one from the Linux package with the European disc; a start with every setting for RecompLauncher.
 - **The folder on Windows:** the windows for choosing and moving it, with a made-up game under Wine and on GitHub's Windows, where the program also fetched its real build tools and deleted the unneeded ones. I have not moved a real installation yet.
 - **Picture format in F1:** switched to 16:9 and back in a race with the European disc, drawn by a graphics card and by the processor, in a window, in one resized by hand and in full screen. The choice was there again at the next start. A race without it gives the same pictures and the same sound as before.
 
@@ -70,7 +71,7 @@ From the earlier versions:
 
 - **Start error on Windows (1.0.1):** with every build a Windows machine at GitHub starts the real program in four ways, two of them with an unusable input, and checks what it hands on.
 - **Keys:** each new key in a race, the pause menu and the options menu with the US disc, and the reverse gear. With the European disc accelerator, brake, steering, handbrake and the pause menu.
-- **Windows:** the EXE accepted both discs under Wine on Linux, refused another game's disc and a file that is no disc, and began both setups, again with 1.0.3. On a real Windows 11 PC I had set up 0.1.3 with the European disc and seen it start up to the language menu.
+- **Windows:** the EXE accepted both discs under Wine on Linux, refused another game's disc and a file that is no disc, and began both setups, again with 1.0.4. On a real Windows 11 PC I had set up 0.1.3 with the European disc and seen it start up to the language menu.
 - **Sun:** pictures from three drives on the US disc and one on the European disc are the same as without the change for quick saves.
 - **Controllers:** virtual ones only, among them all 71 models of 8BitDo from the list, two of the same model together, and one that was unplugged in a race.
 - **Widescreen:** one lap on each of the six courses that are open at first, a replay, the two other cameras and a race for two players with the US disc, and the start in Rev City with the European one. Nothing was missing at the edges.
@@ -91,6 +92,8 @@ The packages for all three systems are built and checked on GitHub's machines wi
 - Not seen on either disc: the courses that are locked at first, later parts of Enthusia Life, Driving Revolution from stage 3 on.
 - Only one of the two editions stays set up. When you change to the other disc, the setup runs again.
 - Force feedback is off.
+- When the ghost car covers your own car, just after the start, the orange strip at the bottom of the screen is missing for a moment. With "Full picture" off in the F1 menu it stays.
+- The resolutions 6x and 8x need a very fast graphics card, and last only until you quit the game.
 - While you drive, the edge of the picture is darker and hazy, and this frame moves with the car. The game draws that itself; it is not a fault of the port.
 - A course, car or mode I have not tried can stutter on first use while something new is compiled.
 
