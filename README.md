@@ -80,6 +80,7 @@ On Linux and macOS, `ENTHUSIA_DATA` or `--data-dir` names another folder.
   Space skips, Delete empties a line. A third pedal works as the clutch. Before 1.0.3 the steps stood only in the window's title and left out the gears.
   Up to 1.0.3 the page could get stuck at "Wheel straight, let go of pedals and buttons" when a button is down all the time, for example with a gear lever.
   RecompLauncher and the program itself each remember their own layout. From 1.0.4 the game says when a wheel is plugged in and the layout is another one; F6 leads to the choice.
+  Up to 1.0.5 the page took the place of the wheel at that moment as its centre: hold it straight when you start. After 1.0.5 the centre is the axis' own, and a shifted one that is already stored is put right.
   What you set up stands in `wheel.ini` in the data folder. Copy it to take it to another installation.
 - **Display settings** (F1, from 1.0.3): window size, the full picture (off: half the lines, as on a television), VSync, less input lag, speed in the title. They count at once and are remembered.
 - `--help` lists every option.

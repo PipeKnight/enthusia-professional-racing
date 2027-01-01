@@ -194,6 +194,7 @@ def environment(slot, compiler, api="auto"):
     env.update(PS2_EE_LIVE="0", PS2_VU_LIVE=str(slot / "vu"), PS2_VU_LIVE_DRAIN="1", PS2_VU_CXX=str(compiler),
                PS2_WHEEL_FFB="off", PS2_WINDOW_TITLE=TITLE, PS2_NO_LOG_COPY="1",
                PS2_FULL_PICTURE="1",  # the game draws 448 lines and shrinks them into a field for the TV: the window shows the whole picture
+               PS2_EVEN_SHRINK="1",  # it draws the scene in two halves: without this a line shows in the middle, where they meet
                PS2_FIELD_LINES="1", PS2_FIELD_MOTION="1")  # for what comes in fields after all; see docs/STATUS.md
     if api == "software":
         env["PS2_GS"] = "cpu"

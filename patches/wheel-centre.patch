@@ -1,0 +1,262 @@
+The steering counts from the middle of the wheel axis, wherever the wheel stood when it was set up.
+
+The page "Steering wheel" took the place of the wheel at that moment as its middle. With the wheel left of straight, steering left began late; with the wheel right of
+straight, the middle of the game lay to the right. Now 0 of the axis is straight and its two ends are full lock, as the device tells them. Pedals are measured as
+before, because their released place is at one end and not at the same one for every device. A wheel.ini with a shifted middle is straightened when it is read.
+
+Only host/wheel.hpp and its test change. Needs wheel-page.patch and wheel-page-ways.patch. Found after the report of a player with a real wheel.
+Test: cmake --build build --target ps2wheelpagetest. No wheel and no game data needed.
+
+diff --git a/host/wheel.hpp b/host/wheel.hpp
+--- a/host/wheel.hpp
++++ b/host/wheel.hpp
+@@ -78,6 +78,7 @@ struct Axis {
+     int way = 0, turns = 0;       // an axis that nobody has connected goes up and down all the time
+     std::uint32_t turn_time = 0;
+     int first = 0;                // the first thing it ever said, when that was a jump away from the middle
++    bool inwards = false;         // has been nearer to the middle by a quarter since the line was asked for
+     bool silent = true;           // has said nothing yet
+     bool restless() const { return turns >= 8; }
+ };
+@@ -130,6 +131,19 @@ inline std::vector<Device> devices;
+ inline Profile active;
+ inline std::filesystem::path file;
+ inline bool ready = false, armed = false;
++// The steering counts from the middle of its axis to the end, as the device tells it: 0 is straight. Where the wheel happened to stand when it was asked for does not
++// matter. A pedal is different: its released place is at one end, and not at the same one for every device, so that place is measured.
++inline Binding steering(const std::string &id, int index, int place) { return {id, index, 0, place < 0 ? -32768 : 32767, 'a'}; }
++// Files from before may have the place of the wheel at that time as its middle
++inline void straighten(Profile &p) {
++    Binding &l = p.map[kLeft], &r = p.map[kRight];
++    if (!l.set() || !l.same(r) || l.kind != 'a' || l.same_way(r) || (!l.idle && !r.idle)) return;
++    for (Binding *b : {&l, &r}) {
++        const int way = b->end < b->idle ? -1 : 1;
++        if (b->end * way < 16384) b->end = way < 0 ? -32768 : 32767;
++        b->idle = 0;
++    }
++}
+ inline std::string notice;  // the message line of the page
+ inline bool enabled() {
+     static const bool use = ps2::os::env("PS2_PAD_PROFILE") == "wheel";
+@@ -170,7 +184,7 @@ inline void load(const std::filesystem::path &path) {
+     armed = ready = false;
+     active = {};
+     std::ifstream in(file);
+-    if (Profile p; parse(in, p)) active = p, ready = p.valid();
++    if (Profile p; parse(in, p)) straighten(p), active = p, ready = p.valid();
+ }
+ inline bool save() {
+     auto tmp = file;
+@@ -199,6 +213,7 @@ struct Question {
+     Binding seen;           // the axis that is being moved, as far as it has been
+     std::vector<Binding> held;  // buttons that were down already
+     int refused = 0;
++    int far = 0;            // how far the wheel has been turned
+ };
+ constexpr std::uint32_t kQuiet = 1000, kQuietLimit = 2500, kLetGoLimit = 1500;  // milliseconds
+ inline Question question;
+@@ -303,8 +318,8 @@ inline std::string prompt() {
+     if (question.stage == Stage::release) return "Good. Let go.";
+     if (question.stage == Stage::rest) return "One moment: hands and feet off, please";
+     switch (question.line) {
+-    case kLeft: return "Turn the wheel fully left and hold it";
+-    case kRight: return "Now turn the wheel fully right and hold it";
++    case kLeft: return "Turn the wheel to the left and hold it";
++    case kRight: return "Now turn the wheel to the right and hold it";
+     case kGas: return "Press the accelerator to the floor";
+     case kBrake: return "Press the brake to the floor";
+     default: return a.label + ": press its button, paddle or pedal";
+@@ -351,10 +366,11 @@ inline void start_moving(std::uint32_t now) {
+     question.stage = Stage::move;
+     question.since = now;
+     question.seen = {};
++    question.far = 0;
+     question.held = down_now();
+     for (auto &d : devices) {
+         look(d, now);
+-        for (auto &a : d.axes) a.from = std::abs(a.last - a.rest) < 4096 ? a.rest : a.last;
++        for (auto &a : d.axes) a.from = std::abs(a.last - a.rest) < 4096 ? a.rest : a.last, a.inwards = false;
+     }
+ }
+ inline void take_rest() {
+@@ -445,7 +461,8 @@ inline std::string received() {
+         for (int i = 0; i < static_cast<int>(d.axes.size()); ++i)
+             if (const Axis &a = d.axes[i]; !a.restless() && std::abs(a.last - a.rest) > most) {
+                 most = std::abs(a.last - a.rest);
+-                out = "axis " + std::to_string(i + 1) + (a.last < a.rest ? " -" : " +") + std::to_string(most * 100 / (a.last < a.rest ? a.rest + 32769 : 32768 - a.rest)) + " %";
++                const int zero = question.line < kGas ? 0 : a.rest;  // the steering counts from the middle
++                out = "axis " + std::to_string(i + 1) + (a.last < zero ? " -" : " +") + std::to_string(std::abs(a.last - zero) * 100 / (a.last < zero ? zero + 32769 : 32768 - zero)) + " %";
+             }
+     int more = 0;
+     for (const Binding &b : down_now())
+@@ -480,11 +497,26 @@ inline bool tick(std::uint32_t now) {
+             if (now - question.since >= kQuiet || now - question.begun >= kQuietLimit) take_rest(), start_moving(now);
+         } else if (question.stage == Stage::move) {
+             const int distance = axis_only ? 8191 : 14000;
+-            Binding best;
+-            int most = distance;
++            Binding best, stop;
++            int most = distance, stop_at = 0;
+             for (auto &d : devices)
+                 for (int i = 0; i < static_cast<int>(d.axes.size()); ++i) {
+                     Axis &a = d.axes[i];
++                    if (question.line < kGas) {
++                        // To one side of the middle and further out than it stood. A wheel that stood at its stop already has to come away from it and back.
++                        const int side = a.last < 0 ? -1 : 1, out = a.last * side;
++                        if (a.from * side < 0) a.from = 0;  // it came over the middle
++                        const int start = a.from * side;
++                        // back where it was released, like a pedal that was pressed by mistake; the wheel itself may have stood at its right stop
++                        const bool back = std::abs(a.last - a.rest) < 4096 && !(question.line == kRight && active.map[kLeft].id == d.id && active.map[kLeft].index == i);
++                        if (a.from * (a.from < 0 ? -1 : 1) - a.last * (a.from < 0 ? -1 : 1) >= 8192) a.inwards = true;
++                        if (a.restless() || out <= distance) continue;
++                        if (a.first * side > 0 && out < 24000 && out - a.first * side < 4096) continue;  // it has only just told where it is
++                        if (out - start >= 4096 && !back) {
++                            if (out > most) most = out, best = steering(d.id, i, a.last);
++                        } else if (question.line == kLeft && a.inwards && start >= 24000 && out >= start - 1200 && out > stop_at) stop_at = out, stop = steering(d.id, i, a.last);
++                        continue;
++                    }
+                     if (a.first && std::abs(a.last) > 4096 && (a.last < 0) != (a.first < 0)) a.rest = a.from = a.first, a.first = 0;  // it had been released there
+                     if (std::abs(a.last - a.rest) < 4096) a.from = a.rest;
+                     const Binding b{d.id, i, a.rest, a.last, 'a'};
+@@ -496,6 +528,7 @@ inline bool tick(std::uint32_t now) {
+                     }
+                     most = way, best = b;
+                 }
++            if (!best.set() && stop.set()) best = stop, most = stop_at;
+             Binding &seen = question.seen;
+             const auto reach = [](const Binding &b) { return std::abs(b.end - b.idle); };
+             bool gone = !best.set() && seen.set();  // let go again
+@@ -504,8 +537,10 @@ inline bool tick(std::uint32_t now) {
+                 gone = now - question.since >= 150;
+                 if (!gone) return false;
+             }
+-            if (best.set() && (!best.same_way(seen) || best.idle != seen.idle)) seen = best, question.since = now;
+-            else if (best.set() && reach(best) > reach(seen)) {
++            if (best.set() && (!best.same_way(seen) || best.idle != seen.idle)) seen = best, question.since = now, question.far = most;
++            else if (best.set() && question.line < kGas) {
++                if (most > question.far + 700) question.since = now, question.far = most;  // still turning
++            } else if (best.set() && reach(best) > reach(seen)) {
+                 if (reach(best) > reach(seen) + 700) question.since = now;
+                 seen = best;
+             }
+diff --git a/tests/wheel_page.cpp b/tests/wheel_page.cpp
+--- a/tests/wheel_page.cpp
++++ b/tests/wheel_page.cpp
+@@ -34,7 +34,9 @@ struct Quirk {
+     bool quick = false;       // the player presses pedals to the floor and lets go at once
+     bool flips = false;       // released pedals are at +32767
+     bool buttons_first = false;  // presses a button where an axis is asked for, as the set-up of old wanted it
+-    bool turned = false;      // the wheel stands a quarter to the left at first
++    double stands = 0;        // where the wheel stands at first, -1 (left) to 1
++    double turns = 1;         // how far the player turns it
++    bool silent = false;      // the wheel tells where it is only when it is touched
+ };
+ 
+ struct Rig {
+@@ -42,14 +44,14 @@ struct Rig {
+     int wi = -1, pi = -1;
+     Quirk q;
+     double wheel = 0, gas = 0, brake = 0;
+-    bool touched[2] = {};
++    bool touched[2] = {}, moved = false;
+     std::uint32_t random = 12345;
+     int noise(int size) { return size ? static_cast<int>((random = random * 1103515245u + 12345u) >> 16) % (2 * size + 1) - size : 0; }
+     explicit Rig(const Quirk &quirk) : q(quirk) {
+         wi = SDL_JoystickAttachVirtual(SDL_JOYSTICK_TYPE_WHEEL, 3, 24, 1);
+         pi = SDL_JoystickAttachVirtual(SDL_JOYSTICK_TYPE_THROTTLE, 3, 0, 0);
+         w = SDL_JoystickOpen(wi), p = SDL_JoystickOpen(pi);
+-        if (q.turned) wheel = -.25;
++        wheel = q.stands;
+         if (q.down >= 0) SDL_JoystickSetVirtualButton(w, q.down, 1);
+         if (q.hat) SDL_JoystickSetVirtualHat(w, 0, SDL_HAT_LEFT);
+         feed();
+@@ -60,7 +62,8 @@ struct Rig {
+     }
+     static Sint16 raw(double v) { return static_cast<Sint16>(std::clamp(std::lround(v), -32768L, 32767L)); }
+     void feed() {
+-        SDL_JoystickSetVirtualAxis(w, 0, raw(wheel * 32767));
++        if (wheel != q.stands) moved = true;
++        SDL_JoystickSetVirtualAxis(w, 0, q.silent && !moved ? 0 : raw(wheel * 32767));
+         if (q.noise) SDL_JoystickSetVirtualAxis(w, 2, raw(noise(30000)));
+         if (q.combined) {
+             SDL_JoystickSetVirtualAxis(w, 1, raw((gas - brake) * 32767));
+@@ -97,7 +100,8 @@ int play(Rig &rig, std::uint32_t &now, int first, bool all) {
+         const int hold = line < wheel::kGas ? 1500 : rig.q.quick ? 64 : 1500, begin = 1504;
+         if (rig.q.buttons_first && line < wheel::kButtons && (t == 208 || t == 400)) rig.button(5, t == 208);
+         if (line == wheel::kLeft || line == wheel::kRight) {
+-            to(rig.wheel, line == wheel::kLeft ? -1 : 1, begin, 800);
++            if (line == wheel::kLeft && rig.q.stands <= -.95) to(rig.wheel, -.2, 1104, 320);  // it cannot go further: away from the stop and back
++            to(rig.wheel, line == wheel::kLeft ? -rig.q.turns : rig.q.turns, begin, 800);
+             if (!rig.q.stays) to(rig.wheel, 0, begin + 800 + hold, 480);
+         } else if (line == wheel::kGas || line == wheel::kBrake) {
+             double &pedal = line == wheel::kGas ? rig.gas : rig.brake;
+@@ -136,7 +140,15 @@ int main() {
+     add("both pedals on one axis", [](Quirk &q) { q.combined = true; });
+     add("pedals pressed and let go at once", [](Quirk &q) { q.quick = true; });
+     add("a button is pressed first, where an axis is asked for", [](Quirk &q) { q.buttons_first = true; });
+-    add("the wheel is not straight at first", [](Quirk &q) { q.turned = true; });
++    add("the wheel is not straight at first", [](Quirk &q) { q.stands = -.25; });
++    add("the wheel stands far to the left at first", [](Quirk &q) { q.stands = -.7; });
++    add("the same, and stays where it is let go", [](Quirk &q) { q.stands = -.7, q.stays = true; });
++    add("the wheel stands far to the right at first", [](Quirk &q) { q.stands = .7; });
++    add("the same, and stays where it is let go", [](Quirk &q) { q.stands = .7, q.stays = true; });
++    add("the wheel stands at its left stop at first", [](Quirk &q) { q.stands = -1, q.stays = true; });
++    add("the wheel stands at its right stop at first", [](Quirk &q) { q.stands = 1, q.stays = true; });
++    add("the wheel tells where it is only once it is touched", [](Quirk &q) { q.stands = .7, q.silent = q.stays = true; });
++    add("the player turns the wheel only half way", [](Quirk &q) { q.stands = .1, q.turns = .5; });
+     add("all of it together", [](Quirk &q) { q.down = 3, q.hat = q.stays = q.noise = q.late = q.buttons_first = true, q.tremble = 2600, q.sticks = 2, q.back = .05; });
+     std::uint32_t now = 1000;
+     const int count = static_cast<int>(wheel::actions().size());
+@@ -166,8 +178,13 @@ int main() {
+         std::uint8_t lx = 128, brake = 0, gas = 0;
+         wheel::read(pressed, lx, brake, gas, false);
+         if (!wheel::armed) wrong += " the released pedals do not count as released";
+-        rig.wheel = -1, rig.feed(), expect("left", wheel::kLeft, .9, 1);
+-        rig.wheel = 1, rig.feed(), expect("right", wheel::kRight, .9, 1), rig.wheel = 0;
++        expect("left in the middle", wheel::kLeft, 0, .001), expect("right in the middle", wheel::kRight, 0, .001);
++        rig.wheel = -.05, rig.feed(), expect("a little left", wheel::kLeft, .049, .051);
++        rig.wheel = .05, rig.feed(), expect("a little right", wheel::kRight, .049, .051);
++        rig.wheel = -.5, rig.feed(), expect("half left", wheel::kLeft, .49, .51);
++        rig.wheel = .5, rig.feed(), expect("half right", wheel::kRight, .49, .51), expect("no left", wheel::kLeft, 0, 0);
++        rig.wheel = -1, rig.feed(), expect("left", wheel::kLeft, .999, 1);
++        rig.wheel = 1, rig.feed(), expect("right", wheel::kRight, .999, 1), rig.wheel = 0;
+         rig.gas = .5, rig.feed(), expect("half accelerator", wheel::kGas, .35, .65), expect("no brake", wheel::kBrake, 0, .16);
+         rig.gas = 1, rig.feed(), expect("accelerator", wheel::kGas, .85, 1), rig.gas = 0;
+         rig.brake = .5, rig.feed(), expect("half brake", wheel::kBrake, .35, .65), expect("no accelerator", wheel::kGas, 0, .16);
+@@ -199,6 +216,11 @@ int main() {
+         wait(1600);
+         check(!wheel::asking(), "and the page goes on");
+         rig.gas = 0, wait(160);
++        // a pedal is pressed and let go before the wheel is turned
++        wheel::ask(wheel::kLeft, false, now), wait(1600), rig.gas = 1, wait(320), rig.gas = 0, wait(1600), rig.gas = .3, wait(320), rig.gas = 0, wait(1600);
++        const bool still = wheel::asking() && wheel::question.stage == wheel::Stage::move;
++        rig.wheel = -1, wait(1200), rig.wheel = 0, wait(160);
++        check(!wheel::asking() && wheel::active.map[wheel::kLeft].index == 0 && wheel::active.map[wheel::kLeft].end == -32768, std::string("a pedal that was pressed and let go is not the wheel: ") + (still ? "" : "taken, ") + wheel::text(wheel::kLeft));
+         // a pedal where the wheel is asked for: first said, then taken for the wheel, never the end
+         wheel::ask(wheel::kLeft, true, now), wait(1600), rig.wheel = -1, wait(1200), rig.wheel = 0, wait(160);
+         rig.gas = 1, wait(1200), rig.gas = 0, wait(160);
+@@ -219,6 +241,24 @@ int main() {
+         check(!wheel::asking() && wheel::active.map[line].kind == 'b', "and answered");
+         check(wheel::names().rfind("Found: ", 0) == 0, wheel::names());
+     }
++    // a file from before, made with the wheel a third to the left: the middle is straightened, the pedals stay
++    {
++        const std::string id = std::string(32, 'a') + "-0";
++        const auto read = [&](int left, int middle, int right) {
++            std::ofstream(file) << "wheel-v2 3 100\nleft " << id << " a 0 " << middle << ' ' << left << "\nright " << id << " a 0 " << middle << ' ' << right << "\ngas " << id << " a 1 -32768 32000\nbrake " << id << " a 2 -30000 32767\n";
++            wheel::load(file);
++            const auto &m = wheel::active.map;
++            return std::to_string(m[wheel::kLeft].idle) + " " + std::to_string(m[wheel::kLeft].end) + " " + std::to_string(m[wheel::kRight].idle) + " " + std::to_string(m[wheel::kRight].end) + " " + std::to_string(m[wheel::kGas].idle) + " " + std::to_string(m[wheel::kGas].end) + " " + std::to_string(m[wheel::kBrake].idle);
++        };
++        std::string got = read(-32768, -11000, 32767);
++        check(got == "0 -32768 0 32767 -32768 32000 -30000", "a file from before with a shifted middle: " + got);
++        got = read(2000, 20000, 32767);
++        check(got == "0 -32768 0 32767 -32768 32000 -30000", "one that ends before the middle: " + got);
++        got = read(32767, 300, -30000);
++        check(got == "0 32767 0 -30000 -32768 32000 -30000", "an axis the other way round keeps its directions and its ends: " + got);
++        got = read(-25000, 0, 25000);
++        check(got == "0 -25000 0 25000 -32768 32000 -30000", "one with the right middle stays as it is: " + got);
++    }
+     // which devices are told about when the game runs with a layout for controllers
+     for (const auto &[name, vendor, type, is] : std::initializer_list<std::tuple<const char *, int, SDL_JoystickType, bool>>{
+              {"Something", 0, SDL_JOYSTICK_TYPE_WHEEL, true}, {"MOZA R9 Base", 0, SDL_JOYSTICK_TYPE_UNKNOWN, true}, {"USB device", 0x346E, SDL_JOYSTICK_TYPE_UNKNOWN, true},

@@ -1533,3 +1533,27 @@ which fills the screen, and into blending two views over the whole screen: about
 
 Pictures and sound were the same with and without it in two stretches with the US disc: from power-on through the film (130 pictures, 44 s of sound; the pictures also with a disk made slow) and from the main menu to the car selection
 (68 pictures, 34 s of sound). Open: the loading of a course and the race after it. The computer was too busy to get there in time.
+
+## 2027-01-01 · A thin line across the middle of the car selection
+
+A player saw a horizontal split in the middle of the screen, with this port and with an emulator. It is the game's own: in the car selection it draws the scene in two halves, upper and lower, each with 448 lines, shrinks each to 224 and puts
+them together. The filter takes the lines 2y - 1 and 2y instead of 2y and 2y + 1. At the upper edge of the lower half line -1 is missing, so the scene jumps there. At higher resolutions the jump grows to half a line, with the same line repeated under it.
+
+`patches/even-shrink.patch` (`PS2_EVEN_SHRINK=1`, set by the start program) lets such a step read one line further down. It is recognised by its shape, not by the game: filtered, one to one across, exactly two to one down, and a region that ends with the piece.
+
+| Checked | Result |
+| --- | --- |
+| `ps2evenshrinktest` with made-up halves, 1x, and 4x with the card's renderer on a software driver | every line the mean of its own two, no jump; without the setting both checks fail at 1x, and 4x has the jump and the repeated lines |
+| The player's car in the car selection, US disc, 4x, same driver | the break across a slanted line and a round mark before, none after |
+| From the car selection into a race, 140 pictures at 1x | only the car selection changes (frames 6220 to 7560); loading, grid and race are the same to the last pixel |
+| A whole lap of Tsukuba to the result, and every camera view and the pause there and on Marco Strada, 1x | drawn in one piece, no seam in the middle |
+| The replay after that lap, 1x | the same |
+
+Open: the player sees the line in races too. I could not reproduce that. Not tried: a real graphics card, 6x and 8x with the game, the European disc.
+
+## 2027-01-01 · The steering counts from the middle of the wheel's axis
+
+The page "Steering wheel" took the place where the wheel stood as its centre. A player with a real wheel met a dead zone to one side or a centre beside the real one. `patches/wheel-centre.patch`: 0 of the axis is straight, its ends are full lock. Pedals are
+measured as before. A `wheel.ini` with a shifted centre is put right when it is read. Two more faults went with it: with the wheel at one of its stops the page got stuck, and a wheel turned only half way became full lock at half a turn.
+
+`ps2wheelpagetest` has 47 checks with virtual wheels: all pass, and 13 of them fail with the page of 1.0.5. Not tried: a real wheel. A wheel whose axis does not reach its ends gets no full lock; `wheel.ini` has a range for that.

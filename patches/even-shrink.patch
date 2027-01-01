@@ -1,0 +1,218 @@
+Lets a scene that a game draws in two halves fit where the halves meet (PS2_EVEN_SHRINK=1).
+
+Enthusia Professional Racing draws the upper and the lower half of the scene one after the other, each with twice as many lines as it needs, shrinks both and
+puts them together. Each line of the result was the mean of the lines 2y - 1 and 2y instead of 2y and 2y + 1. At the upper edge of the lower half line -1 is
+missing, so the scene jumped there: a thin line across the middle of the screen, on the console, on emulators and here, and wider at higher inner resolutions.
+Now such a rectangle reads one line further down. runtime/src/gs/even_shrink.hpp describes how it is recognised. Off without the setting.
+
+Found after a player's report. Test: cmake --build build --target ps2evenshrinktest, then PS2_EVEN_SHRINK=1 build/ps2evenshrinktest, on a graphics card also
+with PS2_SCALE=4. No game data.
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -250,6 +250,10 @@ if(NOT EMSCRIPTEN)
+     add_executable(ps2fullpicturetest EXCLUDE_FROM_ALL tests/full_picture.cpp)
+     target_include_directories(ps2fullpicturetest PRIVATE runtime/src)
+     target_link_libraries(ps2fullpicturetest PRIVATE ps2runtime)
++    # a scene drawn in two halves that are shrunk fits where they meet (PS2_EVEN_SHRINK, no game data): cmake --build build --target ps2evenshrinktest
++    add_executable(ps2evenshrinktest EXCLUDE_FROM_ALL tests/even_shrink.cpp)
++    target_include_directories(ps2evenshrinktest PRIVATE runtime/src)
++    target_link_libraries(ps2evenshrinktest PRIVATE ps2runtime)
+     # the live translation's compilers end with the program, however it ends (no game data): cmake --build build --target ps2exitcompilerstest
+     add_executable(ps2exitcompilerstest EXCLUDE_FROM_ALL tests/exit_compilers.cpp)
+     target_include_directories(ps2exitcompilerstest PRIVATE runtime/src)
+@@ -260,6 +264,7 @@ if(NOT EMSCRIPTEN)
+     target_link_libraries(ps2usbwheeltest PRIVATE ps2runtime)
+     if(WIN32)
+         target_link_libraries(ps2fullpicturetest PRIVATE synchronization)
++        target_link_libraries(ps2evenshrinktest PRIVATE synchronization)
+         target_link_libraries(ps2usbwheeltest PRIVATE synchronization)
+         target_link_libraries(ps2exitcompilerstest PRIVATE synchronization)
+     endif()
+diff --git a/runtime/src/gs/even_shrink.hpp b/runtime/src/gs/even_shrink.hpp
+new file mode 100644
+--- /dev/null
++++ b/runtime/src/gs/even_shrink.hpp
+@@ -0,0 +1,45 @@
++// PS2_EVEN_SHRINK=1: some games draw the scene in two halves, the upper and the lower one, each twice as high as it will be, shrink each to its size and put them
++// together (Enthusia Professional Racing; 448 lines become 224, two of them make the picture). The shrinking rectangle starts at line 0 of what it reads, and the
++// console filters around that place: line y becomes the mean of the lines 2y - 1 and 2y, not of 2y and 2y + 1. Inside a half nobody can see that. At its upper edge
++// line -1 does not exist and line 0 is taken again, so where the halves meet the scene jumps, a thin line across the middle of the screen. At higher inner
++// resolutions the jump grows to half a line, with the same line repeated under it.
++//
++// With the setting such a rectangle reads one line further down: each line is the mean of its own two, and the halves fit at every inner resolution.
++// It is recognised by what it does, so no game has to be named: a sprite that is filtered, one to one across and exactly two to one down, from an even line on, and
++// that may not read past its own piece (CLAMP with a region as high as the piece). Everything else stays as it was. Off without the setting.
++#pragma once
++
++#include <cstdint>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++
++#include "gs.hpp"
++
++namespace ps2::gs {
++
++inline bool even_shrink_on() {
++    static const char *value = std::getenv("PS2_EVEN_SHRINK");
++    static const bool set = value && *value && std::strcmp(value, "0") != 0;
++    return set;
++}
++
++// The two corners of a sprite, just before it is drawn; true when it was such a one and now reads one line further down.
++inline bool even_shrink(const State &s, Vertex *q) {
++    Vertex &a = q[0], &b = q[1];
++    const int across = static_cast<int>(b.x) - static_cast<int>(a.x), down = static_cast<int>(b.y) - static_cast<int>(a.y);
++    if (down <= 0 || across <= 0 || static_cast<int>(b.v) - static_cast<int>(a.v) != 2 * down || static_cast<int>(b.u) - static_cast<int>(a.u) != across) [[likely]] return false;
++    const std::uint64_t attr = s.prmodecont & 1u ? s.prim : s.prmode;
++    if (!(attr & 0x10u) || !(attr & 0x100u)) return false;  // a texture, its place in pixels
++    const Context &c = s.ctx[(attr >> 9) & 1u];
++    const bool filtered = (c.tex1 >> 5 & 1u) && (c.tex1 >> 6 & 7u) == 1 && !(c.tex1 >> 2 & 7u);
++    const std::uint32_t first = static_cast<std::uint32_t>(c.clamp >> 24) & 0x3FFu, last = static_cast<std::uint32_t>(c.clamp >> 34) & 0x3FFu;
++    const bool own_piece = (c.clamp >> 2 & 3u) == 2 && first * 16 == a.v && (last + 1) * 16 == b.v;
++    if (!filtered || !own_piece || first % 2 || (a.y - static_cast<std::uint32_t>(c.xyoffset >> 32 & 0xFFFFu)) % 16) return false;
++    a.v += 16, b.v += 16;
++    static bool told = false;
++    if (!told) told = true, std::fprintf(stderr, "[gs] even shrink: a picture of %u lines is halved, each line from its own two\n", last + 1 - first);
++    return true;
++}
++
++}
+diff --git a/runtime/src/gs/gs.cpp b/runtime/src/gs/gs.cpp
+--- a/runtime/src/gs/gs.cpp
++++ b/runtime/src/gs/gs.cpp
+@@ -30,6 +30,7 @@
+ #include <cstring>
+ #include <vector>
+ 
++#include "even_shrink.hpp"
+ #include "full_picture.hpp"
+ 
+ namespace ps2::vu { extern std::uint32_t g_trace_vu1_pc; void trace_dump(const char *path); }
+@@ -981,6 +982,7 @@ static void full_shown(const DisplayRegs &r) {
+     const int needed = prim == 0 ? 1 : (prim == 1 || prim == 2 || prim == 6) ? 2 : prim == 7 ? 1 : 3;
+     if (s.count < needed) return;
+     if (draw) {
++        if (prim == 6 && even_shrink_on()) [[unlikely]] even_shrink(s, s.queue);
+         const std::uint64_t mask = s.scanmsk;
+         if (g_full_on) [[unlikely]] {
+             if (!(mask & 2u)) half_end();
+diff --git a/tests/even_shrink.cpp b/tests/even_shrink.cpp
+new file mode 100644
+--- /dev/null
++++ b/tests/even_shrink.cpp
+@@ -0,0 +1,112 @@
++// PS2_EVEN_SHRINK (gs/even_shrink.hpp) with made-up drawing: two halves of a scene, each 640x448, are shrunk to 224 lines and put together the way Enthusia does it. Every line
++// of the result has to be the mean of its own two, also where the halves meet; whatever only looks similar stays as it was. No game data. With a graphics card
++// also at higher inner resolutions (PS2_SCALE). PS2_EVEN_SHRINK=0 shows the jump in the middle.
++#include <algorithm>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <string>
++#include <vector>
++
++#include "gs/gs.hpp"
++
++using namespace ps2;
++
++namespace {
++int g_checks = 0, g_failed = 0;
++void check(bool good, const std::string &what) {
++    ++g_checks, g_failed += !good;
++    std::printf("  [%s] %s\n", good ? "ok" : "FAIL", what.c_str());
++}
++constexpr std::uint32_t kPicture = 0xA00, kUpper = 0x35C0, kLower = 0x1B80;
++void frame(std::uint32_t block, std::uint32_t psm) { gs::write(0x4C, block / 32 | 10ull << 16 | static_cast<std::uint64_t>(psm) << 24); }
++void scissor(std::uint32_t lines) { gs::write(0x40, 639ull << 16 | static_cast<std::uint64_t>(lines - 1) << 48); }
++void colour(std::uint32_t rgb) { gs::write(0x01, rgb | 0x80000000u); }
++void corner(int x, int y, int u, int v) {  // sixteenths
++    gs::write(0x03, static_cast<std::uint64_t>(u) | static_cast<std::uint64_t>(v) << 16);
++    gs::write(0x05, static_cast<std::uint64_t>(x) | static_cast<std::uint64_t>(y) << 16);
++}
++// Line y of the scene, 0 to 895, in red; it rises by 2 from one to the next, back to 0 every 112 lines (the halves meet inside such a stretch)
++int scene(int y) { return (y + 56) % 112 * 2; }
++void half(int from) {
++    frame(kPicture, 0), scissor(448), gs::write(0x00, 6);
++    for (int y = 0; y < 448; ++y) colour(static_cast<std::uint32_t>(scene(from + y))), corner(0, y * 16, 0, 0), corner(640 * 16, (y + 1) * 16, 0, 0);
++}
++struct Shrink {
++    int first = 0, clamp = 2, last = 447, filter = 0x60;
++};
++void shrink(std::uint32_t to, const Shrink &k = {}) {
++    frame(to, 1), scissor(224);
++    gs::write(0x06, kPicture | 10ull << 14 | 1ull << 20 | 10ull << 26 | 9ull << 30 | 1ull << 35), gs::write(0x14, static_cast<std::uint64_t>(k.filter));
++    gs::write(0x08, 2 | static_cast<std::uint64_t>(k.clamp) << 2 | 639ull << 14 | static_cast<std::uint64_t>(k.last) << 34);
++    gs::write(0x00, 6 | 0x10 | 0x100), corner(0, 0, 0, k.first * 16), corner(640 * 16, 224 * 16, 640 * 16, (448 + k.first) * 16);
++}
++void together() {
++    frame(kPicture, 0), scissor(448), gs::write(0x14, 0), gs::write(0x08, 2 | 2ull << 2 | 639ull << 14 | 223ull << 34);
++    for (int i = 0; i < 2; ++i) {
++        gs::write(0x06, (i ? kLower : kUpper) | 10ull << 14 | 1ull << 20 | 10ull << 26 | 8ull << 30 | 1ull << 35);
++        gs::write(0x00, 6 | 0x10 | 0x100), corner(0, i * 224 * 16, 8, 8), corner(640 * 16, (i + 1) * 224 * 16, 640 * 16 + 8, 224 * 16 + 8);
++    }
++}
++// The result, in lines of the inner resolution
++std::vector<int> result(std::uint32_t &scale) {
++    gs::write_privileged(0x12000000, 0xFF22), gs::write_privileged(0x12000020, 1);
++    gs::write_privileged(0x12000090, kPicture / 32 | 10ull << 9 | 0ull << 15);
++    gs::write_privileged(0x120000A0, 0x27C | 0x32ull << 12 | 3ull << 23 | (640ull * 4 - 1) << 32 | 447ull << 44);
++    std::vector<std::uint32_t> rgba;
++    std::uint32_t w = 0, h = 0;
++    std::vector<int> out;
++    if (!gs::display(rgba, w, h) || !w) return out;
++    scale = w / 640;
++    for (std::uint32_t y = 0; y < h; ++y) out.push_back(static_cast<int>(rgba[y * w + w / 2] & 255u));
++    return out;
++}
++int mean(int a, int b) { return scene(a) > scene(b) ? -1 : (scene(a) + scene(b) + 1) / 2; }  // -1: between two stretches, not looked at
++}  // namespace
++
++int main() {
++    const bool on = std::getenv("PS2_EVEN_SHRINK") && std::strcmp(std::getenv("PS2_EVEN_SHRINK"), "0") != 0;
++    gs::reset();
++    gs::write(0x1A, 1), gs::write(0x18, 0), gs::write(0x47, 1ull << 16 | 1ull << 17), gs::write(0x4E, 0x1ull << 32 | 0x30ull << 24), gs::write(0x46, 1), gs::write(0x45, 0);
++    std::uint32_t scale = 1;
++    const auto run = [&](const Shrink &k) {
++        half(0), shrink(kUpper, k), half(448), shrink(kLower, k), together();
++        return result(scale);
++    };
++    // How many lines are not the mean of the two lines of the scene that belong to them, and how far the worst is off
++    const auto compare = [&](const std::vector<int> &got, int shift, int from = 0) {
++        int wrong = 0, worst = 0;
++        const int n = static_cast<int>(scale);
++        for (int r = from; r < static_cast<int>(got.size()); ++r) {
++            const int y = r / n, s = r % n, in_half = y % 224 * 2, base = y / 224 * 448;
++            const auto at = [&](int sub) { return base + std::clamp(in_half + shift + (sub < 0 ? -1 : sub / n), 0, 447); };
++            const int want = mean(n == 1 ? base + std::max(in_half + shift, 0) : at(2 * s), n == 1 ? base + std::min(in_half + shift + 1, 447) : at(2 * s + 1));
++            if (want < 0) continue;
++            const int off = std::abs(got[static_cast<std::size_t>(r)] - want);
++            wrong += off > 1, worst = std::max(worst, off);
++        }
++        return std::make_pair(wrong, worst);
++    };
++    const std::vector<int> got = run({});
++    if (got.size() != 448 * scale) return std::printf("no picture: %zu lines\n", got.size()), 1;
++    const auto [wrong, worst] = compare(got, 0);
++    std::string middle;
++    for (std::size_t r = 223 * scale; r < 225 * scale; ++r) middle += " " + std::to_string(got[r]);
++    check(wrong == 0, "every line is the mean of its own two at " + std::to_string(scale) + "x; wrong " + std::to_string(wrong) + ", worst by " + std::to_string(worst) + "; the two lines around the middle:" + middle);
++    int jump = 0, flat = 0;
++    for (std::size_t r = 223 * scale; r <= 225 * scale; ++r) jump = std::max(jump, got[r] - got[r - 1]);
++    for (std::size_t r = 224 * scale; r < got.size() && got[r] == got[r - 1]; ++r) ++flat;
++    check(jump <= 4, "no jump where the halves meet: at most " + std::to_string(jump) + " from line to line");
++    if (on && scale == 1) {  // the others read as the console does: lines 2y - 1 and 2y, or from where they say
++        Shrink k;
++        k.clamp = 1;
++        check(compare(run(k), -1).first == 0, "without a region of its own: as it was");
++        k = {}, k.last = 400;
++        const auto other = run(k);
++        check(compare({other.begin(), other.begin() + 200}, -1).first == 0, "a region that ends elsewhere: as it was");
++        k = {}, k.first = 1;
++        check(compare(run(k), 0).first == 0, "a rectangle that reads a line further down by itself: as it was");
++    }
++    std::printf("even shrink test: %d checks, %d failed\n", g_checks, g_failed);
++    return g_failed != 0;
++}

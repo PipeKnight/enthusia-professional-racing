@@ -149,3 +149,5 @@ keep-high-scale.patch
 mip-levels-apart.patch
 field-motion-ultra.patch
 disc-beside.patch
+even-shrink.patch
+wheel-centre.patch
