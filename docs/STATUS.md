@@ -1558,7 +1558,10 @@ Open: the player sees the line in races too. I could not reproduce that. Not tri
 The page "Steering wheel" took the place where the wheel stood as its centre. A player with a real wheel met a dead zone to one side or a centre beside the real one. `patches/wheel-centre.patch`: 0 of the axis is straight, its ends are full lock. Pedals are
 measured as before. A `wheel.ini` with a shifted centre is put right when it is read. Two more faults went with it: with the wheel at one of its stops the page got stuck, and a wheel turned only half way became full lock at half a turn.
 
-`ps2wheelpagetest` has 47 checks with virtual wheels: all pass, and 13 of them fail with the page of 1.0.5. Not tried: a real wheel. A wheel whose axis does not reach its ends gets no full lock; `wheel.ini` has a range for that.
+A way to full lock of less than half the axis stays as long as it was: middle 900 with the ends 12000 and -10000 becomes 0 with 11100 and -10900. The first form of the patch made the whole axis of it, so that the same turn steered about three times less.
+It was never released; the ps2nr project found it.
+
+`ps2wheelpagetest` has 48 checks with virtual wheels: all pass. Of the first 47, 13 fail with the page of 1.0.5; the one for the short way fails with the first form of the patch. Not tried: a real wheel. A wheel whose axis does not reach its ends gets no full lock; `wheel.ini` has a range for that.
 
 ## 2027-01-01 · What the game sends to a steering wheel
 

@@ -4,7 +4,7 @@ The **split line in the car selection** is gone, and **steering wheels** are cen
 ### Changes since 1.0.5
 
 - **No more split line across the car.** In the car selection the game draws the car in two halves, and they did not quite meet in the middle of the screen. Now they do, with both discs.
-- **Steering wheels: straight is straight.** The steering wheel page took the place where your wheel stood as its centre, so a wheel held a little to one side got a dead zone or steered by itself. Now the centre is the middle of the wheel's own axis, and settings stored with a shifted centre are corrected by themselves. The page also no longer gets stuck when the wheel stands at one of its stops.
+- **Steering wheels: straight is straight.** The steering wheel page took the place where your wheel stood as its centre, so a wheel held a little to one side got a dead zone or steered by itself. Now the centre is the middle of the wheel's own axis, and settings stored with a shifted centre are corrected by themselves. If you had set full lock after a short turn, it stays that short. The page also no longer gets stuck when the wheel stands at one of its stops.
 - **Less work for the graphics card in every picture.** With "Full picture" on, the game still made a small copy for an old TV that nobody sees. My port now leaves it out most of the time. On my test card that copy took 10 to 15 % of the time for a picture in races at 6x, and 7 % in the camera swing of the car selection.
 - **The disc image is read beside the game**, so a slow drive holds up the picture less.
 - **Setup on slow computers:** preparing the races no longer ends because it takes long, only after an hour without any progress.
@@ -53,7 +53,7 @@ Reverse works with automatic gears too: stop, press Q once and accelerate. Braki
 A test program pressed the buttons and keys, on Linux and without a real screen. New for 1.0.6:
 
 - **Split line:** the car selection with both discs, before and after the change, at 1x and 4x with a software graphics driver. From there into a race, every other picture is the same as before.
-- **Steering wheel page:** 47 checks with virtual wheels; with 1.0.5, 13 of them failed. No real wheel yet.
+- **Steering wheel page:** 48 checks with virtual wheels; with 1.0.5, 13 of the first 47 failed. No real wheel yet.
 - **Less work for the card:** 1,700 pictures in a row with the European disc, from the car selection into a race and its pause menu, are the same with and without the change, with a software graphics driver. I have not measured the gain on a real card yet.
 - **First save:** a new memory card formatted, saved and loaded at the next start, with the US disc.
 - **Not done yet:** the check of the finished files.

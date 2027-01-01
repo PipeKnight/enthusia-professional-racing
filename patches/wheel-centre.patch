@@ -2,7 +2,8 @@ The steering counts from the middle of the wheel axis, wherever the wheel stood 
 
 The page "Steering wheel" took the place of the wheel at that moment as its middle. With the wheel left of straight, steering left began late; with the wheel right of
 straight, the middle of the game lay to the right. Now 0 of the axis is straight and its two ends are full lock, as the device tells them. Pedals are measured as
-before, because their released place is at one end and not at the same one for every device. A wheel.ini with a shifted middle is straightened when it is read.
+before, because their released place is at one end and not at the same one for every device. A wheel.ini with a shifted middle is straightened when it is read. A short
+way to full lock stays as short as it was (found by the ps2nr project).
 
 Only host/wheel.hpp and its test change. Needs wheel-page.patch and wheel-page-ways.patch. Found after the report of a player with a real wheel.
 Test: cmake --build build --target ps2wheelpagetest. No wheel and no game data needed.
@@ -10,7 +11,7 @@ Test: cmake --build build --target ps2wheelpagetest. No wheel and no game data n
 diff --git a/host/wheel.hpp b/host/wheel.hpp
 --- a/host/wheel.hpp
 +++ b/host/wheel.hpp
-@@ -78,6 +78,7 @@ struct Axis {
+@@ -78,6 +78,7 @@
      int way = 0, turns = 0;       // an axis that nobody has connected goes up and down all the time
      std::uint32_t turn_time = 0;
      int first = 0;                // the first thing it ever said, when that was a jump away from the middle
@@ -18,27 +19,28 @@ diff --git a/host/wheel.hpp b/host/wheel.hpp
      bool silent = true;           // has said nothing yet
      bool restless() const { return turns >= 8; }
  };
-@@ -130,6 +131,19 @@ inline std::vector<Device> devices;
+@@ -130,6 +131,20 @@
  inline Profile active;
  inline std::filesystem::path file;
  inline bool ready = false, armed = false;
 +// The steering counts from the middle of its axis to the end, as the device tells it: 0 is straight. Where the wheel happened to stand when it was asked for does not
 +// matter. A pedal is different: its released place is at one end, and not at the same one for every device, so that place is measured.
 +inline Binding steering(const std::string &id, int index, int place) { return {id, index, 0, place < 0 ? -32768 : 32767, 'a'}; }
-+// Files from before may have the place of the wheel at that time as its middle
++// Files from before may have the place of the wheel at that time as its middle. Who set a short way to full lock keeps that way: they have driven with it.
 +inline void straighten(Profile &p) {
 +    Binding &l = p.map[kLeft], &r = p.map[kRight];
 +    if (!l.set() || !l.same(r) || l.kind != 'a' || l.same_way(r) || (!l.idle && !r.idle)) return;
++    if (std::abs(l.end - l.idle) < 4096 || std::abs(r.end - r.idle) < 4096) return;  // nothing to steer with: asked for again
 +    for (Binding *b : {&l, &r}) {
-+        const int way = b->end < b->idle ? -1 : 1;
-+        if (b->end * way < 16384) b->end = way < 0 ? -32768 : 32767;
++        const int way = b->end < b->idle ? -1 : 1, travel = (b->end - b->idle) * way;
++        if (b->end * way < 16384) b->end = travel < 16384 ? travel * way : way < 0 ? -32768 : 32767;
 +        b->idle = 0;
 +    }
 +}
  inline std::string notice;  // the message line of the page
  inline bool enabled() {
      static const bool use = ps2::os::env("PS2_PAD_PROFILE") == "wheel";
-@@ -170,7 +184,7 @@ inline void load(const std::filesystem::path &path) {
+@@ -170,7 +185,7 @@
      armed = ready = false;
      active = {};
      std::ifstream in(file);
@@ -47,7 +49,7 @@ diff --git a/host/wheel.hpp b/host/wheel.hpp
  }
  inline bool save() {
      auto tmp = file;
-@@ -199,6 +213,7 @@ struct Question {
+@@ -199,6 +214,7 @@
      Binding seen;           // the axis that is being moved, as far as it has been
      std::vector<Binding> held;  // buttons that were down already
      int refused = 0;
@@ -55,7 +57,7 @@ diff --git a/host/wheel.hpp b/host/wheel.hpp
  };
  constexpr std::uint32_t kQuiet = 1000, kQuietLimit = 2500, kLetGoLimit = 1500;  // milliseconds
  inline Question question;
-@@ -303,8 +318,8 @@ inline std::string prompt() {
+@@ -303,8 +319,8 @@
      if (question.stage == Stage::release) return "Good. Let go.";
      if (question.stage == Stage::rest) return "One moment: hands and feet off, please";
      switch (question.line) {
@@ -66,7 +68,7 @@ diff --git a/host/wheel.hpp b/host/wheel.hpp
      case kGas: return "Press the accelerator to the floor";
      case kBrake: return "Press the brake to the floor";
      default: return a.label + ": press its button, paddle or pedal";
-@@ -351,10 +366,11 @@ inline void start_moving(std::uint32_t now) {
+@@ -351,10 +367,11 @@
      question.stage = Stage::move;
      question.since = now;
      question.seen = {};
@@ -79,7 +81,7 @@ diff --git a/host/wheel.hpp b/host/wheel.hpp
      }
  }
  inline void take_rest() {
-@@ -445,7 +461,8 @@ inline std::string received() {
+@@ -445,7 +462,8 @@
          for (int i = 0; i < static_cast<int>(d.axes.size()); ++i)
              if (const Axis &a = d.axes[i]; !a.restless() && std::abs(a.last - a.rest) > most) {
                  most = std::abs(a.last - a.rest);
@@ -89,7 +91,7 @@ diff --git a/host/wheel.hpp b/host/wheel.hpp
              }
      int more = 0;
      for (const Binding &b : down_now())
-@@ -480,11 +497,28 @@ inline bool tick(std::uint32_t now) {
+@@ -480,11 +498,28 @@
              if (now - question.since >= kQuiet || now - question.begun >= kQuietLimit) take_rest(), start_moving(now);
          } else if (question.stage == Stage::move) {
              const int distance = axis_only ? 8191 : 14000;
@@ -120,7 +122,7 @@ diff --git a/host/wheel.hpp b/host/wheel.hpp
                      if (a.first && std::abs(a.last) > 4096 && (a.last < 0) != (a.first < 0)) a.rest = a.from = a.first, a.first = 0;  // it had been released there
                      if (std::abs(a.last - a.rest) < 4096) a.from = a.rest;
                      const Binding b{d.id, i, a.rest, a.last, 'a'};
-@@ -496,6 +530,7 @@ inline bool tick(std::uint32_t now) {
+@@ -496,6 +531,7 @@
                      }
                      most = way, best = b;
                  }
@@ -128,7 +130,7 @@ diff --git a/host/wheel.hpp b/host/wheel.hpp
              Binding &seen = question.seen;
              const auto reach = [](const Binding &b) { return std::abs(b.end - b.idle); };
              bool gone = !best.set() && seen.set();  // let go again
-@@ -504,8 +539,10 @@ inline bool tick(std::uint32_t now) {
+@@ -504,8 +540,10 @@
                  gone = now - question.since >= 150;
                  if (!gone) return false;
              }
@@ -144,7 +146,7 @@ diff --git a/host/wheel.hpp b/host/wheel.hpp
 diff --git a/tests/wheel_page.cpp b/tests/wheel_page.cpp
 --- a/tests/wheel_page.cpp
 +++ b/tests/wheel_page.cpp
-@@ -34,7 +34,9 @@ struct Quirk {
+@@ -34,7 +34,9 @@
      bool quick = false;       // the player presses pedals to the floor and lets go at once
      bool flips = false;       // released pedals are at +32767
      bool buttons_first = false;  // presses a button where an axis is asked for, as the set-up of old wanted it
@@ -155,7 +157,7 @@ diff --git a/tests/wheel_page.cpp b/tests/wheel_page.cpp
  };
  
  struct Rig {
-@@ -42,14 +44,14 @@ struct Rig {
+@@ -42,14 +44,14 @@
      int wi = -1, pi = -1;
      Quirk q;
      double wheel = 0, gas = 0, brake = 0;
@@ -172,7 +174,7 @@ diff --git a/tests/wheel_page.cpp b/tests/wheel_page.cpp
          if (q.down >= 0) SDL_JoystickSetVirtualButton(w, q.down, 1);
          if (q.hat) SDL_JoystickSetVirtualHat(w, 0, SDL_HAT_LEFT);
          feed();
-@@ -60,7 +62,8 @@ struct Rig {
+@@ -60,7 +62,8 @@
      }
      static Sint16 raw(double v) { return static_cast<Sint16>(std::clamp(std::lround(v), -32768L, 32767L)); }
      void feed() {
@@ -182,7 +184,7 @@ diff --git a/tests/wheel_page.cpp b/tests/wheel_page.cpp
          if (q.noise) SDL_JoystickSetVirtualAxis(w, 2, raw(noise(30000)));
          if (q.combined) {
              SDL_JoystickSetVirtualAxis(w, 1, raw((gas - brake) * 32767));
-@@ -97,7 +100,8 @@ int play(Rig &rig, std::uint32_t &now, int first, bool all) {
+@@ -97,7 +100,8 @@
          const int hold = line < wheel::kGas ? 1500 : rig.q.quick ? 64 : 1500, begin = 1504;
          if (rig.q.buttons_first && line < wheel::kButtons && (t == 208 || t == 400)) rig.button(5, t == 208);
          if (line == wheel::kLeft || line == wheel::kRight) {
@@ -192,7 +194,7 @@ diff --git a/tests/wheel_page.cpp b/tests/wheel_page.cpp
              if (!rig.q.stays) to(rig.wheel, 0, begin + 800 + hold, 480);
          } else if (line == wheel::kGas || line == wheel::kBrake) {
              double &pedal = line == wheel::kGas ? rig.gas : rig.brake;
-@@ -136,7 +140,15 @@ int main() {
+@@ -136,7 +140,15 @@
      add("both pedals on one axis", [](Quirk &q) { q.combined = true; });
      add("pedals pressed and let go at once", [](Quirk &q) { q.quick = true; });
      add("a button is pressed first, where an axis is asked for", [](Quirk &q) { q.buttons_first = true; });
@@ -209,7 +211,7 @@ diff --git a/tests/wheel_page.cpp b/tests/wheel_page.cpp
      add("all of it together", [](Quirk &q) { q.down = 3, q.hat = q.stays = q.noise = q.late = q.buttons_first = true, q.tremble = 2600, q.sticks = 2, q.back = .05; });
      std::uint32_t now = 1000;
      const int count = static_cast<int>(wheel::actions().size());
-@@ -166,8 +178,13 @@ int main() {
+@@ -166,8 +178,13 @@
          std::uint8_t lx = 128, brake = 0, gas = 0;
          wheel::read(pressed, lx, brake, gas, false);
          if (!wheel::armed) wrong += " the released pedals do not count as released";
@@ -225,7 +227,7 @@ diff --git a/tests/wheel_page.cpp b/tests/wheel_page.cpp
          rig.gas = .5, rig.feed(), expect("half accelerator", wheel::kGas, .35, .65), expect("no brake", wheel::kBrake, 0, .16);
          rig.gas = 1, rig.feed(), expect("accelerator", wheel::kGas, .85, 1), rig.gas = 0;
          rig.brake = .5, rig.feed(), expect("half brake", wheel::kBrake, .35, .65), expect("no accelerator", wheel::kGas, 0, .16);
-@@ -199,6 +216,11 @@ int main() {
+@@ -199,6 +216,11 @@
          wait(1600);
          check(!wheel::asking(), "and the page goes on");
          rig.gas = 0, wait(160);
@@ -237,7 +239,7 @@ diff --git a/tests/wheel_page.cpp b/tests/wheel_page.cpp
          // a pedal where the wheel is asked for: first said, then taken for the wheel, never the end
          wheel::ask(wheel::kLeft, true, now), wait(1600), rig.wheel = -1, wait(1200), rig.wheel = 0, wait(160);
          rig.gas = 1, wait(1200), rig.gas = 0, wait(160);
-@@ -219,6 +241,24 @@ int main() {
+@@ -219,6 +241,26 @@
          check(!wheel::asking() && wheel::active.map[line].kind == 'b', "and answered");
          check(wheel::names().rfind("Found: ", 0) == 0, wheel::names());
      }
@@ -256,6 +258,8 @@ diff --git a/tests/wheel_page.cpp b/tests/wheel_page.cpp
 +        check(got == "0 -32768 0 32767 -32768 32000 -30000", "one that ends before the middle: " + got);
 +        got = read(32767, 300, -30000);
 +        check(got == "0 32767 0 -30000 -32768 32000 -30000", "an axis the other way round keeps its directions and its ends: " + got);
++        got = read(12000, 900, -10000);
++        check(got == "0 11100 0 -10900 -32768 32000 -30000", "a short way to full lock stays as short: " + got);
 +        got = read(-25000, 0, 25000);
 +        check(got == "0 -25000 0 25000 -32768 32000 -30000", "one with the right middle stays as it is: " + got);
 +    }
