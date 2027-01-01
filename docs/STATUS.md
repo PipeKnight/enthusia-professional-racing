@@ -1500,3 +1500,11 @@ Built from commit 1e832d0. The provenance names this commit for all six files.
 | The same contents on all three systems | all six files, 309 files the same on the three systems, checksums right |
 
 A first try of the race was cut off: the computer stood still for eight minutes for another measurement, longer than the test allows. Not tried: a real Windows PC, a real steering wheel, a Mac with a disc, and cards of AMD and Intel.
+
+## 2027-01-01 · After 1.0.5: the disc image read beside the game
+
+`patches/disc-beside.patch` takes the disc reader of ps2nr (commit dfd8b2b) as it is there. In the window a thread of its own now reads the disc image ahead where the game reads in a row, so that a disk that is slow for a moment does not stop
+picture and sound. In ps2nr a film on a slow disk stood still 26 times without it and never with it, in another game. The first read at a new place still waits.
+
+`tools/check_package.py` builds and runs `ps2discbesidetest` on all three systems, plain and as on a busy computer, and with it the tests for the mipmap levels and for 6x and 8x. Open: Enthusia itself from power-on to a race with and without it,
+where pictures and sound have to be the same.
