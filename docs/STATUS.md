@@ -1376,6 +1376,8 @@ for its own starts only, and an EXE without a choice of its own starts with the 
 
 So the game now names a wheel that is plugged in and the key F6, and F6 leads to the line where the layout is chosen.
 
-Not yet tried: the changed page in the real window.
+In the real window (US disc, software drawing, Linux) a virtual wheel answered all 16 lines while one button was down the whole time. After a restart in full screen everything was there; one line was asked for again and one emptied. Then it
+drove in a race: half and full accelerator and brake, both directions, both gears, handbrake and clutch arrived in every picture that was looked at. In a second run the game started with the layout for controllers, named the wheel that was
+plugged in, F6 led to the choice, and the next start had the page with the wheel in it.
 
 Not known: which of these the player's wheel does. Not tried: a real wheel.
