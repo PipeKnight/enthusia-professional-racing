@@ -30,7 +30,7 @@ def looks_like_code(code):
 def modules(program):
     """Address in the vector unit and code of every module: upload commands that follow each other without a gap."""
     at = 4  # the code is aligned to 8 bytes, so its command lies 4 bytes before that
-    while at < len(program):
+    while at + 4 <= len(program):  # the size of a file need not be a multiple of four
         if program[at + 3] & 127 != 0x4A or not (part := upload(program, at)):
             at += 8
             continue
@@ -53,6 +53,8 @@ def starts(start, code):
         jump = not up >> 31 and low >> 25 in JUMPS  # with bit 31 the lower half is a number
         if (jump or up >> 30 & 1) and (i + 2) * 8 < len(code):  # behind the instruction that still runs
             found.add(start + (i + 2) * 8)
+        if up >> 27 & 3 and (i + 1) * 8 < len(code):  # a stop with the D or T bit: the game goes on at the next instruction
+            found.add(start + (i + 1) * 8)
     return sorted(found)
 
 
