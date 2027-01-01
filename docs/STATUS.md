@@ -1439,3 +1439,25 @@ Tried with the US disc in a real window on an NVIDIA card (Linux), with real key
 | 3x chosen afterwards | 6x is gone, 3x is there at the next start |
 
 20 checks without a window: `ps2highscaletest`. Not tried: Windows, where a start at 4x or more asks for Vulkan first, and a graphics card that really fails with 6x.
+
+## 2027-01-01 · Rain: a third of the passes, and why
+
+A player's graphics card held 35 to 40 pictures a second with 6x on Marco Strada in the rain. In the recorded lap of this course the card made 280 passes for one picture at 6x, 235 of them for a single shape or a few, each after a
+copy of a large part of the memory. That took 20 of the 31 to 34 ms. The drops are not the reason. The game redraws a small picture of 256 x 256 each time, with mipmap textures whose level 1 is at address 0. The runtime took everything from
+there up to the texture as read, the small picture lies in between, and so nearly every shape of it ended a batch. `patches/mip-levels-apart.patch` counts each level by itself.
+
+On an NVIDIA card (Linux, Vulkan), the sum of all steps of a picture, the middle of 60, on a computer with other work, so good for a comparison only:
+
+| | Passes before | after | Time before | after |
+| --- | --- | --- | --- | --- |
+| Marco Strada, rain, 1x | 239 | 61 | 4.8 ms | 2.6 ms |
+| the same, 4x | 278 | 62 | 19.4 ms | 9.4 ms |
+| the same, 6x | 280 | 62 | 33.7 ms | 23.4 ms |
+| Tsukuba, dry, 1x | 110 | 56 | 3.1 ms | 2.0 ms |
+| the same, 4x | 111 | 57 | 9.8 ms | 7.9 ms |
+| the same, 6x | 111 | 57 | 19.7 ms | 16.5 ms |
+
+156 pictures of these runs are the same before and after, and so are all pictures of two whole laps at 2x, Marco Strada (101 pictures, 216 passes before and 68 after) and Mystic Caveway (115 pictures, 54 passes before and after). Without a disc: `ps2miplevelstest`, seven layouts of texture, levels and picture in memory,
+shape by shape against all in one go, at 1x, 2x and 4x.
+
+Not tried: Direct3D 12, Metal, other graphics cards, and what the change brings in pictures a second on a player's computer. The load of the processor did not change.

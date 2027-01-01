@@ -1,0 +1,346 @@
+Tells the levels of a mipmap texture apart when it is asked whether a shape reads what its batch draws.
+
+The base texture and its levels were one range, from the lowest address to the highest. Enthusia leaves the address of level 1 at 0 for the textures of
+its 256 x 256 picture. That picture lies between 0 and the textures, so nearly every shape of it ended a batch and copied memory it did not read: up to
+230 times a picture. Now each level counts by itself, for the batches, for the copy before a batch and for uploads.
+
+That levels have to be told apart is a finding of the engine ps2nr (Ratchet: Deadlocked). The code here is written anew.
+PS2_MIP_LEVELS=0 goes by the one range as before. Test: ps2miplevelstest, on the card, shape by shape against all in one go. No game data.
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -326,6 +326,10 @@ if(EMSCRIPTEN OR EXISTS "${PS2_WGPU_DIR}/lib/libwgpu_native.a")
+         target_link_libraries(ps2mipmaptest PRIVATE ps2runtime)
+         # lines light the same pixels in software and on the card, without holes, no game data: ninja ps2linetest
+         add_executable(ps2linetest EXCLUDE_FROM_ALL tests/line_rounding.cpp)
++        # shapes whose mipmap levels lie on both sides of the picture they draw stay in one batch (PS2_MIP_LEVELS, no game data): ninja ps2miplevelstest
++        add_executable(ps2miplevelstest EXCLUDE_FROM_ALL tests/mip_levels.cpp)
++        target_include_directories(ps2miplevelstest PRIVATE runtime/src)
++        target_link_libraries(ps2miplevelstest PRIVATE ps2runtime)
+         target_include_directories(ps2linetest PRIVATE runtime/src)
+         target_link_libraries(ps2linetest PRIVATE ps2runtime)
+     endif()
+diff --git a/runtime/src/gs/gpu/gpu.cpp b/runtime/src/gs/gpu/gpu.cpp
+--- a/runtime/src/gs/gpu/gpu.cpp
++++ b/runtime/src/gs/gpu/gpu.cpp
+@@ -583,7 +583,8 @@ struct SetupCache {
+     std::uint32_t mip_top = 0;  // the highest mip level a pixel of this setup can read (make_mip); 0: only the base texture
+     std::uint32_t flags = 0;
+     std::uint64_t key = 0;
+-    Range tex;
++    Range tex;        // the base texture
++    Range level[6];   // mip levels 1 to mip_top, each by itself (mip_level)
+     int route = 0;  // hw::live_route of this setup: 0 painter, 1 card, 2 either
+     int look = -1;  // hw::live_look of this setup
+     bool waits = false;  // routed to the painter only because a pipeline was still being made: ask again when one finishes
+@@ -2927,7 +2928,8 @@ void plan_decodes(std::uint32_t prims) {
+ // drawing over does), only the rectangle of pages those textures cover is copied, row by row (`run` words of every `stride`); else the one range
+ // from the first to the last word that both touch (follows upstream 883d903).
+ std::uint32_t mip_top_of(const std::uint32_t *mip);
+-Range mip_range(const std::uint32_t *setup, const std::uint32_t *mip, std::uint32_t top);
++Range mip_level(const std::uint32_t *setup, const std::uint32_t *mip, std::uint32_t n);
++int mip_levels_mode();
+ 
+ std::uint32_t snapshot_batch(std::uint32_t prims, std::uint32_t &lo, std::uint32_t &hi, std::uint32_t &stride, std::uint32_t &run) {
+     Batch &b = g_batch;
+@@ -2955,7 +2957,7 @@ std::uint32_t snapshot_batch(std::uint32_t prims, std::uint32_t &lo, std::uint32
+         const std::uint32_t top = mip ? mip_top_of(mip) : 0u;
+         if (!(setup[0] & 2u) || (!top && reads_own_word(rec, setup))) continue;
+         int u0, v0, u1, v1;
+-        if (top) {  // a shape that reads mip levels: the whole of every level it can reach (mip_range), never a rectangle of pages
++        if (top) {  // a shape that reads mip levels: the whole of every level it can reach (mip_level), never a rectangle of pages
+             u0 = v0 = 0;
+             u1 = std::max(1 << (setup[15] & 0xFFu), static_cast<int>(setup[18] >> 16) + 1) - 1;
+             v1 = std::max(1 << (setup[15] >> 8), static_cast<int>(setup[19] >> 16) + 1) - 1;
+@@ -2965,21 +2967,31 @@ std::uint32_t snapshot_batch(std::uint32_t prims, std::uint32_t &lo, std::uint32
+         const Range rectangle = region(setup[12], setup[13], setup[14], u0, v0, u1, v1);  // the whole texture when read_rect cannot say
+         const bool repeat = (rec[1] & kKindMask) == 1 && region_repeat(setup);
+         const bool listed = repeat && g_exact.state == 1 && g_exact.reads_ok;  // the word sets know what such sprites read (exact_reads)
+-        Range t = top ? rectangle : listed ? g_exact.reads : repeat ? repeat_range(rec, setup, rectangle) : rectangle;
+-        if (top) {
+-            const Range levels = mip_range(setup, mip, top);
+-            t.add(levels.lo, levels.hi);
+-        }
+-        if (b.zwrite && t.overlaps(z.lo, z.hi)) {
+-            shared.add(std::max(t.lo, z.lo), std::min(t.hi, z.hi));
++        const Range t = top ? rectangle : listed ? g_exact.reads : repeat ? repeat_range(rec, setup, rectangle) : rectangle;
++        const auto depth = [&](const Range &r) {
++            if (!b.zwrite || !r.overlaps(z.lo, z.hi)) return;
++            shared.add(std::max(r.lo, z.lo), std::min(r.hi, z.hi));
+             rect = false;
+             reads_z = true;
++        };
++        if (top) {  // each level by itself: what lies between them is not read
++            Range merged = rectangle;
++            for (std::uint32_t n = 0; n <= top; ++n) {
++                Range r = n ? mip_level(setup, mip, n) : rectangle;
++                if (mip_levels_mode() == 0) merged.add(r.lo, r.hi), r = merged;
++                depth(r);
++                if (!r.overlaps(fb.lo, fb.hi)) continue;
++                shared.add(std::max(r.lo, fb.lo), std::min(r.hi, fb.hi));
++                rect = false;
++            }
++            continue;
+         }
++        depth(t);
+         if (!t.overlaps(fb.lo, fb.hi)) continue;
+         shared.add(std::max(t.lo, fb.lo), std::min(t.hi, fb.hi));
+         std::uint32_t tpw, tph;
+         page_size(setup[14], tpw, tph);
+-        if (top || setup[12] != b.fbp || setup[13] != b.fbw || tpw != pw || tph != ph || repeat || u1 / static_cast<int>(pw) >= per_row) {
++        if (setup[12] != b.fbp || setup[13] != b.fbw || tpw != pw || tph != ph || repeat || u1 / static_cast<int>(pw) >= per_row) {
+             rect = false;
+             continue;
+         }
+@@ -4953,17 +4965,26 @@ std::uint32_t make_mip(const State &st, std::uint64_t attr, std::uint32_t *m) {
+     return mip_top_of(m);
+ }
+ 
+-// The bytes the mip levels 1 to `top` of a setup span (the base texture is cache.tex, the region of setup words 12 to 14).
+-Range mip_range(const std::uint32_t *setup, const std::uint32_t *mip, std::uint32_t top) {
+-    Range r;
++// The bytes of mip level `n` (1 to mip_top) of a setup; the base texture is cache.tex, the region of setup words 12 to 14. Each level is asked for by
++// itself. One range from the lowest to the highest address also holds what lies between the levels: Enthusia leaves the address of level 1 at 0 for the
++// textures of its 256 x 256 picture, the picture lies between 0 and the textures, and so each of up to 230 shapes ended a batch and copied memory it
++// did not read. That levels have to be told apart is a finding of the engine ps2nr (Ratchet: Deadlocked). PS2_MIP_LEVELS=0 goes by the one range,
++// =2 never cuts for a level (wrong, a control for tests/mip_levels.cpp).
++Range mip_level(const std::uint32_t *setup, const std::uint32_t *mip, std::uint32_t n) {
+     const std::uint32_t tw = setup[15] & 0xFFu, th = setup[15] >> 8;
+-    for (std::uint32_t n = 1; n <= top; ++n) {
+-        const std::uint32_t lw = tw > n ? tw - n : 0u, lh = th > n ? th - n : 0u;
+-        const int w = std::max(1 << lw, static_cast<int>((setup[18] >> 16) >> n) + 1), h = std::max(1 << lh, static_cast<int>((setup[19] >> 16) >> n) + 1);
+-        const Range level = region(mip[n] & 0x3FFFu, (mip[n] >> 14) & 0x3Fu, setup[14], 0, 0, w - 1, h - 1);
+-        r.add(level.lo, level.hi);
++    const std::uint32_t lw = tw > n ? tw - n : 0u, lh = th > n ? th - n : 0u;
++    const int w = std::max(1 << lw, static_cast<int>((setup[18] >> 16) >> n) + 1), h = std::max(1 << lh, static_cast<int>((setup[19] >> 16) >> n) + 1);
++    return region(mip[n] & 0x3FFFu, (mip[n] >> 14) & 0x3Fu, setup[14], 0, 0, w - 1, h - 1);
++}
++
++int g_mip_levels = -1;              // PS2_MIP_LEVELS; -1: not read yet
++unsigned long long g_mip_cuts = 0;  // mip_cuts()
++int mip_levels_mode() {
++    if (g_mip_levels < 0) {
++        const std::string v = os::env("PS2_MIP_LEVELS");
++        g_mip_levels = v == "0" ? 0 : v == "2" ? 2 : 1;
+     }
+-    return r;
++    return g_mip_levels;
+ }
+ 
+ // The smallest and largest texel position (u0, v0, u1, v1, in texels, before any wrap mode) that the corners of a shape name; false when they cannot be said.
+@@ -6008,9 +6029,9 @@ void draw(const State &st, const Vertex *v, int count) {
+             const std::uint32_t tw = w[15] & 0xFFu, th = w[15] >> 8;
+             const int tex_w = std::max(1 << tw, static_cast<int>(w[18] >> 16) + 1), tex_h = std::max(1 << th, static_cast<int>(w[19] >> 16) + 1);
+             cache.tex = region(w[12], w[13], w[14], 0, 0, tex_w - 1, tex_h - 1);
+-            if (cache.mip_top) {  // the other levels are read too: uploads, palette loads and the cuts below must see their memory as well
+-                const Range levels = mip_range(w, cache.mip, cache.mip_top);
+-                cache.tex.add(levels.lo, levels.hi);
++            for (std::uint32_t n = 1; n <= cache.mip_top; ++n) {  // the other levels are read too: uploads, palette loads and the cuts below must see their memory as well
++                cache.level[n - 1] = mip_level(w, cache.mip, n);
++                if (mip_levels_mode() == 0) cache.tex.add(cache.level[n - 1].lo, cache.level[n - 1].hi);
+             }
+         }
+     }
+@@ -6139,7 +6160,10 @@ void draw(const State &st, const Vertex *v, int count) {
+             const bool fb_untouched = upper_byte && b.fpsm == PSMCT24;
+             const auto written = [&](const Range &t) { return (!fb_untouched && t.overlaps(b.fb_range.lo, b.fb_range.hi)) || (b.zwrite && !z_untouched && t.overlaps(b.z_range.lo, b.z_range.hi)); };
+             int rect[4];
+-            if (written(tex)) {
++            bool any_written = written(tex);
++            for (std::uint32_t n = 0; n < cache.mip_top; ++n) any_written = any_written || written(cache.level[n]);
++            if (cache.mip_top && mip_levels_mode() == 2) any_written = false;
++            if (any_written) {
+                 // The tests below are page and box tests. A sprite that reads the memory of the frame in another layout (indices of 8 bits read as the pixels of 32 bits, a
+                 // texture window with wrap mode 3) is cut off by them although it often touches no word that an earlier shape wrote: exact_clear looks at the words.
+                 const bool exact_ok = prim == 6 && !shares_frame(setup, b);
+@@ -6158,6 +6182,7 @@ void draw(const State &st, const Vertex *v, int count) {
+                          fst && region_repeat(setup) && (cache.mip[0] & 0x08000000u) &&
+                          (flags & 16384u) && (cache.mip[0] & 16u));
+                     if (!exact_ok || !base_only || !exact_join()) {
++                        if (cache.mip_top) ++g_mip_cuts;
+                         g_why = kWhyTexel;
+                         emit_all();
+                     }
+@@ -6229,11 +6254,14 @@ void draw(const State &st, const Vertex *v, int count) {
+     }
+     if (cache.mip[0]) ++(cache.mip_top ? g_mip_shapes : g_filter_shapes);
+     if (flags & 2u) {
+-        if (g_batch_reads.empty() || g_batch_reads.back().lo != tex.lo || g_batch_reads.back().hi != tex.hi) {
+-            bool known = false;
+-            for (const Range &t : g_batch_reads) known = known || (t.lo <= tex.lo && tex.hi <= t.hi);
+-            if (!known) g_batch_reads.push_back(tex);
+-        }
++        const auto reads = [](const Range &r) {
++            if (!g_batch_reads.empty() && g_batch_reads.back().lo == r.lo && g_batch_reads.back().hi == r.hi) return;
++            for (const Range &t : g_batch_reads)
++                if (t.lo <= r.lo && r.hi <= t.hi) return;
++            g_batch_reads.push_back(r);
++        };
++        reads(tex);
++        for (std::uint32_t n = 0; n < cache.mip_top; ++n) reads(cache.level[n]);
+     }
+     // Upscaled, a bilinear texture the GS drew itself (a copy of the picture for an effect) holds SCALE x SCALE samples per texel: the
+     // shader then filters between those samples instead of between whole texels (kUpscaledSource, sample_upscaled in gs.wgsl). Only
+@@ -7229,6 +7257,9 @@ void half_end(std::uint32_t at, std::uint32_t bytes) {
+ 
+ std::uint32_t scale() { return g_scale; }
+ 
++void set_mip_levels(int mode) { g_mip_levels = mode; }
++unsigned long long mip_cuts() { return g_mip_cuts; }
++
+ void set_scale(std::uint32_t new_scale) {
+     if (new_scale != 6 && new_scale != 8) new_scale = std::clamp<std::uint32_t>(new_scale, 1u, 4u);
+     if (unavailable_program(new_scale)) {
+diff --git a/runtime/src/gs/gpu/gpu.hpp b/runtime/src/gs/gpu/gpu.hpp
+--- a/runtime/src/gs/gpu/gpu.hpp
++++ b/runtime/src/gs/gpu/gpu.hpp
+@@ -76,6 +76,8 @@ void drop_full();
+ bool half_begin(std::uint32_t at, std::uint32_t bytes);
+ void half_end(std::uint32_t at, std::uint32_t bytes);
+ std::uint32_t scale();
++void set_mip_levels(int mode);          // PS2_MIP_LEVELS, for tests/mip_levels.cpp
++unsigned long long mip_cuts();          // batches ended so far because a shape with mipmap levels may read what the batch draws
+ void set_scale(std::uint32_t s);
+ double busy_ms();
+ void stats();
+diff --git a/tests/mip_levels.cpp b/tests/mip_levels.cpp
+new file mode 100644
+--- /dev/null
++++ b/tests/mip_levels.cpp
+@@ -0,0 +1,135 @@
++// No game data: shapes with mipmap textures whose levels lie far apart in the GS memory, with the picture they are drawn into between them. What lies
++// between two levels is not read, so such shapes may stay in one batch; a level or a base texture inside the picture or its depth must still cut it.
++// Every scene is drawn on the card in one go and shape by shape: the whole of the GS memory has to be the same, byte for byte.
++// ninja ps2miplevelstest. PS2_SCALE=2 to 6 tries it upscaled. Without a graphics adapter it says so and ends well; --need-card makes that a failure.
++#include "gs/gpu/gpu.hpp"
++#include "gs/gs.hpp"
++
++#include <cstdint>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <vector>
++
++using namespace ps2::gs;
++
++namespace {
++
++std::uint32_t seed = 1;
++std::uint32_t rnd(std::uint32_t n) {
++    seed = seed * 1664525u + 1013904223u;
++    return static_cast<std::uint32_t>((std::uint64_t{seed >> 4} * n) >> 28);
++}
++
++// The picture is 256 x 256 in 32 bits at block 0x2D00, its 16-bit depth at 0x3200. Textures are 64 x 64 in 32 bits.
++struct Scene {
++    const char *name;
++    std::uint32_t base, level1, level2;  // blocks; level2 0xFFFFFFFF: one level less
++    bool apart;                          // nothing that is read is ever drawn to: no cut, and never cutting is right too
++};
++
++struct Shape {
++    Vertex v[3];
++};
++
++State state_of(const Scene &c) {
++    const bool two = c.level2 != 0xFFFFFFFFu;
++    State s{};
++    s.prim = 3u | 0x8u | 0x10u;  // triangle, shaded, textured, with S, T and Q
++    s.prmodecont = 1;
++    Context &x = s.ctx[0];
++    x.frame = 0x2D00 / 32 | std::uint64_t{4} << 16;
++    x.zbuf = 0x3200 / 32 | (std::uint64_t{PSMZ16S & 0xFu} << 24);
++    x.scissor = 255ull << 16 | (255ull << 48);
++    x.test = 1ull << 16 | (2ull << 17);  // depth: greater or equal
++    x.tex0 = c.base | (std::uint64_t{1} << 14) | (std::uint64_t{PSMCT32} << 20) | (std::uint64_t{6} << 26) | (std::uint64_t{6} << 30) | (std::uint64_t{1} << 34) | (std::uint64_t{1} << 35);
++    x.tex1 = (two ? 2u : 1u) << 2 | 1u << 5 | 4u << 6;  // one or two levels, bilinear, MMIN 4: the level goes by Q
++    x.miptbp1 = c.level1 | (std::uint64_t{1} << 14) | (two ? std::uint64_t{c.level2} << 20 | std::uint64_t{1} << 34 : 0);
++    x.clamp = 5;
++    return s;
++}
++
++std::vector<Shape> shapes_of(int count) {
++    std::vector<Shape> out;
++    for (int i = 0; i < count; ++i) {
++        Shape t{};
++        const std::uint32_t x0 = rnd(180), y0 = rnd(180);
++        const float q = 1.0f / static_cast<float>(1 + rnd(5));  // levels 0, 1 and 2
++        for (Vertex &v : t.v) {
++            v.x = (x0 + rnd(70)) * 16, v.y = (y0 + rnd(70)) * 16, v.z = 0x100u + rnd(0x7000);
++            v.s = q * static_cast<float>(rnd(64)) / 64.0f, v.t = q * static_cast<float>(rnd(64)) / 64.0f, v.q = q;
++            v.r = v.g = v.b = v.a = 128;
++        }
++        out.push_back(t);
++    }
++    return out;
++}
++
++std::vector<std::uint8_t> draw(const Scene &c, const std::vector<std::uint32_t> &start, const std::vector<Shape> &shapes, int mode, bool one_by_one, unsigned long long &cuts) {
++    gpu::write_state(start, 1, std::vector<std::uint32_t>(512, 0));
++    gpu::set_mip_levels(mode);
++    ++g_setup_generation;
++    const State s = state_of(c);
++    std::vector<std::uint8_t> memory(kMemorySize);
++    const unsigned long long before = gpu::mip_cuts();
++    for (const Shape &t : shapes) {
++        gpu::draw(s, t.v, 3);
++        if (one_by_one) gpu::flush();
++    }
++    gpu::download(memory.data());
++    cuts = gpu::mip_cuts() - before;
++    return memory;
++}
++
++int differ(const std::vector<std::uint8_t> &a, const std::vector<std::uint8_t> &b) {
++    int n = 0;
++    for (std::size_t i = 0; i < a.size(); i += 4) n += std::memcmp(&a[i], &b[i], 4) ? 1 : 0;
++    return n;
++}
++
++}  // namespace
++
++int main(int argc, char **argv) {
++    std::setvbuf(stdout, nullptr, _IONBF, 0);
++#ifdef _WIN32
++    _putenv_s("PS2_GS", "gpu");
++#else
++    setenv("PS2_GS", "gpu", 1);
++#endif
++    init();
++    if (gpu::mode() != gpu::Mode::primary) {
++        std::printf("no graphics adapter: nothing tried\n");
++        return argc > 1 && !std::strcmp(argv[1], "--need-card") ? 1 : 0;
++    }
++    std::vector<std::uint32_t> start(kMemorySize / 4);
++    for (std::uint32_t &w : start) w = rnd(256) | rnd(256) << 8 | rnd(256) << 16 | 0x80000000u;
++    for (std::size_t i = 0x3200 * 64; i < 0x3200 * 64 + 0x8000; ++i) start[i] = rnd(64) | rnd(64) << 16;  // a far depth: most shapes pass
++    const std::uint32_t none = 0xFFFFFFFFu;
++    const Scene scenes[] = {
++        {"level 1 at address 0, the texture above the picture", 0x3800, 0, none, true},
++        {"two levels, below and above", 0x3800, 0x0100, 0x3A00, true},
++        {"the texture below, level 1 above", 0x1000, 0x3900, none, true},
++        {"level 1 inside the picture", 0x3800, 0x2D40, none, false},
++        {"the texture inside the picture, level 1 at address 0", 0x2D80, 0, none, false},
++        {"level 1 apart, level 2 inside the picture", 0x3800, 0, 0x2DC0, false},
++        {"level 1 inside the depth", 0x3800, 0x3220, none, false},
++    };
++    int failed = 0, control = 0;
++    for (const Scene &c : scenes) {
++        const std::vector<Shape> shapes = shapes_of(240);
++        unsigned long long none_cut, merged, now, blind;
++        const auto right = draw(c, start, shapes, 1, true, none_cut);
++        const int old_way = differ(right, draw(c, start, shapes, 0, false, merged)), new_way = differ(right, draw(c, start, shapes, 1, false, now));
++        const int never = differ(right, draw(c, start, shapes, 2, false, blind));  // control: never cut
++        std::vector<std::uint8_t> before(kMemorySize);
++        std::memcpy(before.data(), start.data(), kMemorySize);
++        const int drawn = differ(right, before);
++        const bool ok = !old_way && !new_way && drawn > 1000 && merged > 200 && (c.apart ? now == 0 && !never : now > 200);
++        control += !c.apart && never ? 1 : 0;
++        failed += ok ? 0 : 1;
++        std::printf("%s %-54s %d words drawn; cuts: one range %llu, levels apart %llu; wrong words: one range %d, levels apart %d, never cut %d\n", ok ? "ok  " : "FAIL", c.name, drawn, merged, now, old_way, new_way, never);
++    }
++    if (control < 4) ++failed, std::printf("FAIL the scenes do not need a cut: never cutting was wrong in %d only\n", control);
++    std::printf("%d failed\n", failed);
++    return failed ? 1 : 0;
++}
