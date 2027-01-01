@@ -143,3 +143,5 @@ usb-wheel.patch
 mip-addresses.patch
 compilers-end.patch
 full-picture-switch.patch
+wheel-page-ways.patch
+full-picture-ghost.patch

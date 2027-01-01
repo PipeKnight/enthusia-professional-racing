@@ -77,6 +77,9 @@ On Linux and macOS, `ENTHUSIA_DATA` or `--data-dir` names another folder.
   All six buttons are free for the other actions then.
 - `--controls wheel` is for a steering wheel. **Set it up** with F6, or F1, Steering wheel (from 1.0.3): the page lists every action of the game and asks for one after the other, or for a single line. Enter asks,
   Space skips, Delete empties a line. A third pedal works as the clutch. Before 1.0.3 the steps stood only in the window's title and left out the gears.
+  Up to 1.0.3 the page could get stuck at "Wheel straight, let go of pedals and buttons" when a button is down all the time, for example with a gear lever.
+  RecompLauncher and the program itself each remember their own layout. From 1.0.4 the game says when a wheel is plugged in and the layout is another one; F6 leads to the choice.
+  What you set up stands in `wheel.ini` in the data folder. Copy it to take it to another installation.
 - **Display settings** (F1, from 1.0.3): window size, the full picture (off: half the lines, as on a television), VSync, less input lag, speed in the title. They count at once and are remembered.
 - `--help` lists every option.
 

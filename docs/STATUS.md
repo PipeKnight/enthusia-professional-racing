@@ -1350,3 +1350,44 @@ The [workflow](../.github/workflows/packages.yml) built the files of 1.0.3 from 
 - **The Linux package** with the European disc: a whole setup, a start with every setting for RecompLauncher, 50 and 60 Hz with quick saves of their own, and a second start, which said that the game is already running.
 
 Not tested with the finished files: a race, a real Windows PC with the disc, moving a real installation, macOS with a disc, a real steering wheel, SteamOS, AMD and Intel cards.
+
+After the release, on 31 December, the finished files drove as well. The AppImage loaded the start of a race with the US disc on an NVIDIA card (Linux, 2x) and drove it for a few seconds with real keys. The runner
+that these files compile replayed the recorded lap of Tsukuba from power-on to the result on that card, and all five recorded laps with software drawing, with 560 of 560 pictures as stored.
+
+## 2026-12-31 · The page Steering wheel got stuck with a real wheel
+
+A player's page stood at "Wheel straight, let go of pedals and buttons" and did not go on. It waited until no button was down and nothing moved, without an end. `tests/wheel_page.cpp` is a made-up player who does what the page asks,
+with 16 kinds of virtual wheels and pedals. With the page of 1.0.3, 11 of them fail:
+
+| | 1.0.3 | now |
+| --- | --- | --- |
+| a button or a hat that is down all the time, such as a gear lever or a rotary switch; an axis that never rests | stuck at the first question | works |
+| a wheel that stays where it is let go | stuck at "Good. Let go." | works |
+| a brake that measures force and trembles; pedals that are pressed and let go at once | stuck at the pedal | works |
+| a switch that stays down; pedals that do not come back all the way | stuck at "Good. Let go." | works |
+| pedals that tell where they are only once they are touched | wrong end stored, half a pedal does nothing | works |
+
+`patches/wheel-page-ways.patch` changes that. The page also shows what it receives, names the devices it found and writes them into the log.
+
+**The start ways.** The player saw this with the EXE, not with RecompLauncher. With the published files of 1.0.3 the choice in RecompLauncher, the option `--controls wheel` and the choice in F1 hand the same settings to the game: compared
+in the AppImage with the real game and in the EXE under Wine with a made-up one. The page got stuck the same way in all three with a virtual wheel that holds a button, and went on without the button. What differs: RecompLauncher's choice counts
+for its own starts only, and an EXE without a choice of its own starts with the layout for controllers. There 1.0.3 says that a wheel "cannot be used here", or takes it for a controller, and F6 does nothing. The calibration
+(`wheel.ini`) lies in the data folder, and RecompLauncher has another one than the EXE.
+
+So the game now names a wheel that is plugged in and the key F6, and F6 leads to the line where the layout is chosen.
+
+Not yet tried: the changed page in the real window.
+
+Not known: which of these the player's wheel does. Not tried: a real wheel.
+
+## 2026-12-31 · The full picture: a striped ghost car, and a picture that stood still
+
+Two faults of 1.0.3, reported by a player, both with "Full picture" on:
+
+- **The ghost car in time trial showed every other line.** The trace of a picture with a ghost (European disc) has 81 groups of shapes with SCANMSK 2 in one run, all in the large picture, and 655 without. The game leaves out every
+  other line, and the step into the field mixes the lines into a half transparent car. The full picture leaves that step out.
+- **The car selection stood still while the camera swings and then jumped.** In 1,200 pictures with the setting on and off, the old picture stayed for the whole swing. During the swing the game draws the step into the field with the
+  strength 127 of 128, and only 128 was accepted.
+
+`patches/full-picture-ghost.patch` changes both. `ps2fullpicturetest` has 48 checks; all pass with software drawing and with the graphics card's programs at 1x, 2x and 4x on a software Vulkan driver.
+Not yet tried: the real game with the change, and a real graphics card.
