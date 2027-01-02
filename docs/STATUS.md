@@ -1551,7 +1551,7 @@ them together. The filter takes the lines 2y - 1 and 2y instead of 2y and 2y + 1
 
 The European disc at 50 Hz does the same. At 4x on the software driver the decal on the car's wing is broken before and whole after. Of 130 pictures from there into the race in Rev City at 1x, only the 26 of the car selection change.
 
-Open: the player sees the line in races too. I could not reproduce that. Not tried: a real graphics card, and 6x and 8x with the game.
+The player had reported the line in races too. I could not reproduce that, and they now think that they saw it in a video of an emulator. Not tried: a real graphics card, and 6x and 8x with the game.
 
 ## 2027-01-01 · The steering counts from the middle of the wheel's axis
 
@@ -1595,3 +1595,20 @@ the one picture in eight takes as long as before. The times come from a busy com
 
 Since 1.0.5: the split line in the car selection, the centre of a steering wheel, the unseen step, reading the disc beside the game, and a setup that no longer ends because it takes long. The state before the last repair of the wheel page (a03a5a8)
 passed the checks of the packages on GitHub's Windows, Linux and macOS, without a disc. `ps2wheelpagetest` with that repair: 48 checks on Linux. The finished files are not checked yet.
+
+## 2027-01-02 · The finished files of 1.0.6
+
+Built from commit 8abc101. The provenance names this commit for all six files. Everything here was drawn by the processor.
+
+| | |
+| --- | --- |
+| The six files | checksums and signatures right, the same support files on the three systems |
+| AppImage over 1.0.5, both discs | setup to the end, memory card, keys and quick saves kept (a changed key with the US disc), a second start beside the first one refused |
+| A quick save made with the finished 1.0.5 | loads in 1.0.6, both discs |
+| European disc | the setup step and a start with each setting for RecompLauncher, 50 Hz, and 60 Hz with its own quick saves; only the menus at the start |
+| Race with real keys, US disc, 1x | quick load, the first two and a half seconds of driving, F1 opened and closed, the window closed |
+| Recorded laps, US disc | five courses, all 560 pictures the same as the stored ones |
+| Steering wheel page with the finished game | all 16 lines with one button down the whole time, one line again, one emptied; then pedals, both directions, gears, handbrake and clutch in a race |
+| Windows program | on GitHub's Windows with a made-up disc: fetches its build tools, starts the setup, names the reason when it fails, and goes on with a build that was broken off |
+
+Not tried: the Windows program with a real disc, this version on a graphics card, a real steering wheel, and a Mac with a disc.

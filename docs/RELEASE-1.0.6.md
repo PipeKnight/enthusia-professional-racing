@@ -55,6 +55,7 @@ A test program pressed the buttons and keys, on Linux and without a real screen.
 - **Steering wheel page:** 48 checks with virtual wheels; with 1.0.5, 13 of the first 47 failed. No real wheel yet.
 - **Less work for the card:** 1,700 pictures in a row with the European disc, from the car selection into a race and its pause menu, are the same with and without the change, with a software graphics driver. I have not measured the gain on a real card yet.
 - **First save:** a new memory card formatted, saved and loaded at the next start, with the US disc.
+- **The finished files:** 1.0.6 as an update over 1.0.5 with the AppImage on Linux, with both discs. The memory card, keys and quick saves stayed, and a quick save made with 1.0.5 loaded. Then the first seconds of a race with real keys, five recorded laps, the steering wheel page with a virtual wheel, and a start with each setting for RecompLauncher. The processor drew all of it. On Windows I have only tried 1.0.6 with a made-up disc so far, on GitHub's machines: it fetches its build tools and starts the setup.
 
 From 1.0.5:
 
