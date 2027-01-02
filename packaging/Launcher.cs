@@ -201,7 +201,7 @@ class Launcher {
             Console.WriteLine("  --where lists where the game's files are");
             Console.WriteLine("  [--data-dir DIR] [--setup-dir DIR] [--jobs N] [--cpu auto|avx2|sse4.1|sse2] [--frames N] [--no-card]");
             Console.WriteLine("  [--controls classic|racing-triggers|wheel]");
-            Console.WriteLine("  [--fullscreen] [--widescreen] [--size WIDTHxHEIGHT] [--scale auto|1|2|3|4|low-spec] [--refresh disc|60] [--vsync on|off]");
+            Console.WriteLine("  [--fullscreen] [--widescreen] [--size WIDTHxHEIGHT] [--scale auto|1|2|3|4|low-spec] [--refresh disc|60] [--vsync on|off] [--skip-intro]");
             Console.WriteLine("  [--api auto|dx12|vulkan|software] [--presentation standard|sdl]");
             return 0;
         }
@@ -215,7 +215,7 @@ class Launcher {
         IDisposable held = null;
         bool named = false;
         try {
-            var folder = new GameFolder(Title, Files, 2560L << 20, 512L << 20, "cache", "Enthusia.ps2", "keys.ini", "disc.txt");
+            var folder = new GameFolder(Title, Files, 2560L << 20, 512L << 20, "cache", "Enthusia.ps2", "keys.ini", "disc.txt") {Card = "Enthusia.ps2"};
             string data = Option(args, "--data-dir");
             named = data != null;  // RecompLauncher and whoever else says where; then nothing here changes
             data = named ? Path.GetFullPath(data) : folder.Find(interactive);
@@ -263,12 +263,11 @@ class Launcher {
                 if (data == null) {  // the first start: where do the files go?
                     data = folder.Ask(null);
                     if (data == null) return 0;
-                    CheckOwn(data);
                     folder.Remember(data);
                 }
                 Directory.CreateDirectory(data);
                 File.WriteAllText(Path.Combine(data, "disc.txt"), disc);
-                File.WriteAllText(Path.Combine(data, "About this folder.txt"), About);
+                File.WriteAllText(Path.Combine(data, GameFolder.About), About);
             }
             if (!args.Contains("--direct")) logs = Path.Combine(data, "logs");  // from here on a failure is one of the setup
             if (!named) {  // temporary files, those of the build tools and of the game included, stay in the one folder as well
@@ -351,18 +350,11 @@ class Launcher {
         "To remove the game, delete this folder. " + Files + ".txt beside it, or in %LOCALAPPDATA%, only says where the folder is.\r\n" +
         "To move it, hold Shift while you start the program, or start the program with --move.\r\n";
 
-    // My other ports keep files of the same names, so the folder of one of them could pass for ours. The memory card tells them apart. (From my Kaido Racer port, b041408.)
-    static void CheckOwn(string data) {
-        if (Directory.Exists(data) && Directory.GetFiles(data, "*.ps2").Length > 0 && !File.Exists(Path.Combine(data, "Enthusia.ps2")))
-            throw new IOException("These are the files of another game:\n" + data);
-    }
-
     static int Move(GameFolder folder, string from, string to) {
         if (from == null || !Directory.Exists(from)) throw new IOException("There are no files of the game to move yet.");
         GameFolder.CheckNotRunning(from);
         bool ask = to == null;
         if (ask && (to = folder.Ask(from)) == null) return 0;
-        CheckOwn(to);
         to = folder.Move(from, to, Console.WriteLine);
         Console.WriteLine("The game's files are in " + to);
         if (ask) MessageBox.Show("The game's files are now in\n" + to + (Directory.Exists(from) ? "\n\nSome files could not be deleted and are still in\n" + from : ""), Title);

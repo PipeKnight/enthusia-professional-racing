@@ -363,7 +363,7 @@ class Player(unittest.TestCase):
             data = Path(temp)
             for refresh, video, quick in (("disc", "--pal", data), ("60", "--ntsc", data / "quick saves 60 Hz")):
                 args = argparse.Namespace(data_dir=data, api="auto", controls="classic", wheel_type=None, size=None, presentation="standard", vsync=None, scale=None, widescreen=False,
-                                          refresh=refresh, fullscreen=False, no_card=True, frames=None)
+                                          refresh=refresh, fullscreen=False, no_card=True, frames=None, skip_intro=refresh == "60")
                 with mock.patch.object(desktop.subprocess, "run", return_value=mock.Mock(returncode=0)) as run, mock.patch.object(desktop, "environment", return_value={}), \
                         contextlib.redirect_stdout(io.StringIO()):
                     desktop.play(args, data, info, data / "disc.iso", "clang++")
@@ -372,6 +372,7 @@ class Player(unittest.TestCase):
                 self.assertNotIn({"--pal": "--ntsc", "--ntsc": "--pal"}[video], command)
                 self.assertEqual(command[command.index("--quick-dir") + 1], str(quick))
                 self.assertTrue(quick.is_dir())
+                self.assertEqual(run.call_args.kwargs["env"].get("PS2_SKIP_INTRO"), "1" if args.skip_intro else None)  # only when it is asked for
                 self.assertEqual("37E3F0" in (data / "view.txt").read_text(), refresh == "60")
 
     def test_the_setup_counts_the_vector_programs_that_were_made(self):

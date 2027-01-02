@@ -95,7 +95,7 @@ def main():
             print(f"Package: {name}: exit {code}", *(seen if extra else [line for line in seen if "adapter" in line or " on " in line or "software renderer" in line]), sep="\n  ")
             if not extra and (code or "[peek] 00101000: 00005AA5" not in text):
                 raise SystemExit(f"{name}: exit {code}\n{text[-4000:]}")
-        tests = ("ps2fieldmotiontest", "ps2startsdltest", "ps2frameclocktest", "ps2uploadtest", "ps2feeltest", "ps2latescreentest", "ps2catchuptest", "ps2startsettingstest", "ps2displaysettingstest", "ps2fullpicturetest", "ps2usbwheeltest", "ps2wheelpagetest", "ps2exitcompilerstest", "ps2mipmaptest", "ps2highscaletest", "ps2miplevelstest", "ps2discbesidetest", "ps2evenshrinktest")
+        tests = ("ps2fieldmotiontest", "ps2startsdltest", "ps2frameclocktest", "ps2uploadtest", "ps2feeltest", "ps2latescreentest", "ps2catchuptest", "ps2startsettingstest", "ps2displaysettingstest", "ps2introtest", "ps2fullpicturetest", "ps2usbwheeltest", "ps2wheelpagetest", "ps2exitcompilerstest", "ps2mipmaptest", "ps2highscaletest", "ps2miplevelstest", "ps2discbesidetest", "ps2evenshrinktest")
         subprocess.run(["cmake", "--build", work / "build", "-j", str(args.jobs), "--target", "ps2padtest", *tests], check=True)
         for test in tests:
             subprocess.run([work / ("build/" + test + desktop.EXE), *(["--cpu"] if test == "ps2mipmaptest" else [])], cwd=work, check=True, timeout=300, env=dict(os.environ, PS2_FULL_PICTURE="1", PS2_EVEN_SHRINK="1"))

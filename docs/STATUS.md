@@ -1612,3 +1612,18 @@ Built from commit 8abc101. The provenance names this commit for all six files. E
 | Windows program | on GitHub's Windows with a made-up disc: fetches its build tools, starts the setup, names the reason when it fails, and goes on with a build that was broken off |
 
 Not tried: the Windows program with a real disc, this version on a graphics card, a real steering wheel, and a Mac with a disc.
+
+## 2027-01-02 · Written for the version after 1.0.6
+
+Nothing here is in a release yet. The small tests passed; none of it has run in a finished build of the game.
+
+| Change | Where | Still to be seen |
+|---|---|---|
+| Skip the logos and the opening film, off by default (issue 9): F1, `skip_intro` in `keys.ini`, `--skip-intro`, RecompLauncher | `patches/skip-intro.patch`; `ps2introtest` | both discs, with and without a memory card; that everything stays the same while it is off |
+| Strict VSync (from my engine ps2nr, 731d69c and 71dee2c) | `patches/strict-vsync.patch`; `ps2displaysettingstest` | F1 off, on, strict and round; the restart; whether it ends tearing anywhere |
+| The screen may sleep while the window is minimized, and after five minutes without input in the F1 menu (ps2nr, 221f85b and 7a43df3) | `patches/screen-awake.patch` | Windows and Linux with a screen |
+| The game's files never go into the folder of another port, and a renamed memory card does not make the own folder a foreign one (ps2nr, b0b2f75 and ec45b92) | `packaging/GameFolder.cs` | `tests/windows_folder.py` on Windows |
+| The setup works with Python 3.9, which a Mac has of its own (ps2nr, 5befb5e) | `tools/scratch.py`, `tools/desktop.py` | a whole setup with it |
+| A busy Linux computer whose compiler answers late no longer counts as one without a compiler | `tools/linux_tools.py` | |
+
+Measured with the US disc and the program of 1.0.6, by button presses from outside: the title comes after about 143 s as it is, and after about 9 s with the logos switched off and the film ended by Start.

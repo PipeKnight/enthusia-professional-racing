@@ -152,3 +152,6 @@ disc-beside.patch
 even-shrink.patch
 wheel-centre.patch
 full-picture-spare.patch
+skip-intro.patch
+strict-vsync.patch
+screen-awake.patch

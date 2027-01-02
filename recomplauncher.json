@@ -56,6 +56,13 @@
         {"label": "As on the disc: 50 Hz for Europe, 60 Hz for USA, or the choice in the F1 menu", "args": []},
         {"label": "60 Hz with the European disc too, for less input lag", "args": ["--refresh", "60"]}
       ]
+    },
+    {
+      "id": "intro", "label": "Logos and opening film", "in": "args",
+      "choices": [
+        {"label": "As on the disc, or the choice in the F1 menu", "args": []},
+        {"label": "Skip them", "args": ["--skip-intro"]}
+      ]
     }
   ],
   "saves": ["{data}/Enthusia.ps2", "{data}/keys.ini"],

@@ -45,6 +45,10 @@ jobs:
           python-version: "3.12"
       - name: Test the disc reader and the player's options
         run: python -B -m unittest discover -s tests
+      - name: Check the setup's temporary folders, also with a Mac's own Python
+        run: |
+          python -B tests/scratch_folder.py
+          ${{ runner.os == 'macOS' && '/usr/bin/python3 -B tests/scratch_folder.py' || 'echo no second Python here' }}
       - name: Check the input that the Windows program hands on
         if: runner.os == 'Windows'
         run: python -B tests/windows_launcher.py

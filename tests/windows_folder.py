@@ -22,7 +22,7 @@ from test_tools import sectors  # noqa: E402
 CSC = [os.environ.get("CSC") or str(Path(os.environ["SystemRoot"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe")]
 PARTS = "first", "moving", "refusing"
 PART = sys.argv[1] if sys.argv[1:] else ""
-NAME, CARD, WINE = f"FolderTest{PART.title()}Recomp", "Enthusia.ps2", bool(os.environ.get("WINEPREFIX"))
+NAME, CARD, WINE = f"EnthusiaFolderTest{PART.title()}Recomp", "Enthusia.ps2", bool(os.environ.get("WINEPREFIX"))
 REPORT = r"""using System; using System.Diagnostics; using System.IO;
 class Report {
     static void Main(string[] args) {
@@ -308,6 +308,11 @@ def moving_parts(temp, other, report, disc, note, usual, built):
     for name in ("AnotherGame.ps2", "keys.ini"):
         (foreign / name).write_text("of another game")
     moving(foreign, "the folder of another port is refused", False, message="another game")
+    moving(foreign / "inner", "a folder inside the one of another port is refused", False, message="another game")
+    fresh = temp / "fresh"  # set up, but never played: no memory card yet
+    (fresh / "cache").mkdir(parents=True)
+    (fresh / "About this folder.txt").write_text("Another Game\n")
+    moving(fresh, "the folder of another port without a memory card is refused", False, message="another game")
     moving(other / ("long" * 40), "a path that is too long is refused", False, message="too long")
     locked = temp / "locked"
     if not WINE:

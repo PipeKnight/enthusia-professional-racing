@@ -83,6 +83,7 @@ On Linux and macOS, `ENTHUSIA_DATA` or `--data-dir` names another folder.
   Up to 1.0.5 the page took the place of the wheel at that moment as its centre: hold it straight when you start. From 1.0.6 the centre is the axis' own, and a shifted one that is already stored is put right.
   What you set up stands in `wheel.ini` in the data folder. Copy it to take it to another installation.
 - **Display settings** (F1, from 1.0.3): window size, the full picture (off: half the lines, as on a television), VSync, less input lag, speed in the title. They count at once and are remembered.
+  After 1.0.6 there are two more: VSync has a third kind, strict, for a system that still tears, and the logos and the opening film can be skipped (`--skip-intro` does the same).
 - `--help` lists every option.
 
 ## Developing

@@ -26,6 +26,7 @@ import disc as discs
 import failure
 import linux_tools
 import rate
+from scratch import scratch
 import start_settings
 import tidy
 import together
@@ -144,7 +145,7 @@ class Log:
             tools = [shutil.which(name) for name in (os.environ.get("CXX", "clang++"), "cmake", "ninja")]
             error.told = failure.lines(error, [*tools, *(self.setup.glob("*/" + RUNNER) if self.setup else ())], self.setup)
             if not isinstance(error, (RuntimeError, ValueError, OSError, subprocess.SubprocessError)):  # a fault of this program
-                self.file.write("".join(traceback.format_exception(error)))
+                self.file.write("".join(traceback.format_exception(type(error), error, error.__traceback__)))
             self.file.write("\n".join(error.told) + "\n")
         elif error:
             self.file.write(f"{failure.BEGIN}{kind.__name__}\n")
@@ -334,7 +335,7 @@ def warm_card(slot, command, compiler, api="auto"):
         env["PS2_SDL_RENDERER"] = "1"  # SDL has no Metal window without a screen; the card's programs are made all the same
     log = slot / "warm-card.log"
     try:
-        with tempfile.TemporaryDirectory(dir=slot, ignore_cleanup_errors=True) as temp, log.open("wb") as stream:
+        with scratch(slot) as temp, log.open("wb") as stream:
             together.run([*command, "--game-dir", temp, "--quick-dir", temp, "--no-record", "--misses", Path(temp) / "misses.txt", "--window",
                           "--frames", "2"], env=env, stdout=stream, stderr=subprocess.STDOUT, timeout=180)
         text = log.read_text(errors="replace")
@@ -351,7 +352,7 @@ def starts(slot, command, compiler):
     """Whether the built game runs at all: one picture with the software renderer."""
     log = slot / "warm-start.log"
     try:
-        with tempfile.TemporaryDirectory(dir=slot, ignore_cleanup_errors=True) as temp, log.open("wb") as stream:
+        with scratch(slot) as temp, log.open("wb") as stream:
             together.run([*command, "--game-dir", temp, "--quick-dir", temp, "--no-record", "--misses", Path(temp) / "misses.txt", "--frames", "1"],
                          env=environment(slot, compiler, "software"), stdout=stream, stderr=subprocess.STDOUT, timeout=600)
     except (OSError, subprocess.SubprocessError):
@@ -498,6 +499,8 @@ def play(args, slot, info, image, compiler):
         env["PS2_SDL_RENDERER"] = "1"
     if args.vsync:
         env.update(PS2_PRESENT_MODE="fifo" if args.vsync == "on" else "immediate", SDL_RENDER_VSYNC="1" if args.vsync == "on" else "0")
+    if args.skip_intro:
+        env["PS2_SKIP_INTRO"] = "1"
     if args.scale == "low-spec":
         env.update(PS2_AUTO_SCALE="0", PS2_SCALE="1", PS2_NO_VU_THREAD="1", PS2_HW_CHECK_THREADS="0", PS2_VU_LIVE_JOBS="1")
     elif args.scale:
@@ -547,6 +550,7 @@ def main():
     p.add_argument("--refresh", choices=("disc", "60"),
                    help="60: the European disc at 60 pictures a second, with quick saves of its own; the US disc always runs at 60. Default: the choice in the F1 menu, at first the disc's own")
     p.add_argument("--vsync", choices=("on", "off"))
+    p.add_argument("--skip-intro", action="store_true", help="straight to the title, without the logos and the film. Default: the choice in the F1 menu, at first off")
     p.add_argument("--no-card", action="store_true")
     p.add_argument("--frames", type=int, help="stop after this many frames")
     args = p.parse_args()

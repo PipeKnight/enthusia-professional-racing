@@ -1,0 +1,508 @@
+Skips the logos and the film before the title, when the player asks for it (skip_intro = on in keys.ini, F1 under Display settings, PS2_SKIP_INTRO=1 for one run).
+
+runtime/include/ps2/intro.hpp knows a film by the work of the film unit (IPU) and presses a button once, half a second into the first film after power-on. So
+nothing is pressed in a menu or in a question about the memory card, and a film that the game shows later stays. ps2/intro_game.hpp is the part of the game: its
+button and its own switch for the logos, a word that is set to 0 once before the first instruction. The memory card is read as always. Off without the setting.
+A recording made that way says so ("skip-intro 1"), and its replay does the same. The names and ps2/intro.hpp are meant for my other games too (ps2nr 9047d80).
+
+A player's wish. Test: cmake --build build --target ps2introtest. No game data.
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 5167d21..f38d3d2 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -229,6 +229,9 @@ if(NOT EMSCRIPTEN)
+     target_include_directories(ps2pacecopytest PRIVATE runtime/include)
+     # VSync, less input lag, the speed display and the window size: values, order, lines of the quick menu, no window needed
+     add_executable(ps2displaysettingstest EXCLUDE_FROM_ALL tests/display_settings.cpp)
++    # skipping the intro films: when the button goes down, with a made-up film unit: cmake --build build --target ps2introtest
++    add_executable(ps2introtest EXCLUDE_FROM_ALL tests/intro.cpp)
++    target_include_directories(ps2introtest PRIVATE runtime/include)
+     # the lines of the picture each video mode shows (480p must not be cut like a TV picture): ninja ps2displaylinestest
+     # Which pixels of two fields are mixed (PS2_FIELD_MOTION, no game data): cmake --build build --target ps2fieldmotiontest
+     add_executable(ps2fieldmotiontest EXCLUDE_FROM_ALL tests/field_motion.cpp)
+diff --git a/host/display_settings.hpp b/host/display_settings.hpp
+index d995c2b..d54a93b 100644
+--- a/host/display_settings.hpp
++++ b/host/display_settings.hpp
+@@ -54,7 +54,7 @@ inline Size next(const std::vector<Size> &list, Size now, int step) {
+ // What keys.ini says. The start values are the program's own choice.
+ struct Values {
+     int vsync = -1;           // 1 on, 0 off, -1 no line
+-    bool less_lag = false, show_speed = false;
++    bool less_lag = false, show_speed = false, skip_intro = false;
+     bool full_picture = true;  // counts only where the program offers it (PS2_FULL_PICTURE=1)
+     Size window;              // 0x0: no line
+ };
+@@ -67,16 +67,17 @@ inline bool read(const std::string &name, const std::string &value, Values &v, s
+         else if (!parse(value, v.window)) problem = "window_size is a size such as 1280x960, ignored";
+         return true;
+     }
+-    if (name != "vsync" && name != "lesslag" && name != "showspeed" && name != "fullpicture") return false;
++    if (name != "vsync" && name != "lesslag" && name != "showspeed" && name != "fullpicture" && name != "skipintro") return false;
+     if (name == "vsync" && value == "auto") {
+         v.vsync = -1;
+         return true;
+     }
+     const bool on = value == "on" || value == "1", off = value == "off" || value == "0";
+-    if (!on && !off) problem = (name == "vsync" ? "vsync" : name == "lesslag" ? "less_lag" : name == "fullpicture" ? "full_picture" : "show_speed") + std::string(" is on or off, ignored");
++    if (!on && !off) problem = (name == "vsync" ? "vsync" : name == "lesslag" ? "less_lag" : name == "fullpicture" ? "full_picture" : name == "skipintro" ? "skip_intro" : "show_speed") + std::string(" is on or off, ignored");
+     else if (name == "vsync") v.vsync = on;
+     else if (name == "lesslag") v.less_lag = on;
+     else if (name == "fullpicture") v.full_picture = on;
++    else if (name == "skipintro") v.skip_intro = on;
+     else v.show_speed = on;
+     return true;
+ }
+@@ -104,9 +105,9 @@ inline int picture_queue(bool less_lag) { return less_lag ? kShortQueue : kUsual
+ // The lines of the "Display settings" page and the help below them, each at most kPageChars letters
+ enum class State { live, locked, unavailable };  // locked: set from outside for this run
+ struct Shown {
+-    bool vsync = true, less_lag = false, show_speed = false, full_picture = false;
++    bool vsync = true, less_lag = false, show_speed = false, full_picture = false, skip_intro = false;
+     Size window;
+-    State vsync_state = State::live, lag_state = State::live, window_state = State::live, full_state = State::live;
++    State vsync_state = State::live, lag_state = State::live, window_state = State::live, full_state = State::live, intro_state = State::live;
+ };
+ constexpr int kPageChars = 48;
+ 
+@@ -121,6 +122,7 @@ inline std::string vsync_line(const Shown &s) { return line("VSync", word(s.vsyn
+ inline std::string lag_line(const Shown &s) { return line("Less input lag", word(s.less_lag), s.lag_state); }
+ inline std::string speed_line(const Shown &s) { return line("Show speed", word(s.show_speed), State::live); }
+ inline std::string full_line(const Shown &s) { return line("Full picture", word(s.full_picture), s.full_state); }
++inline std::string intro_line(const Shown &s) { return line("Skip the intro films", word(s.skip_intro), s.intro_state); }
+ inline std::string window_line(const Shown &s) { return line("Window size", text(s.window), s.window_state); }
+ 
+ inline const char *help(State state, const char *live, const char *unavailable = "") {
+@@ -130,6 +132,7 @@ inline const char *vsync_help(const Shown &s) { return help(s.vsync_state, "Off:
+ inline const char *lag_help(const Shown &s) { return help(s.lag_state, "Less input lag; can cost speed on slow PCs."); }
+ inline const char *full_help(const Shown &s) { return help(s.full_state, "Off: as on a TV. Shows when the game goes on.", "This game has no use for it."); }
+ inline const char *speed_help() { return "Pictures a second in the corner: now / full."; }
++inline const char *intro_help(const Shown &s) { return help(s.intro_state, "Counts from the next start on."); }
+ inline const char *window_help(const Shown &s) { return help(s.window_state, "It changes at once.", "Only when the game does not fill the screen."); }
+ 
+ }  // namespace display_settings
+diff --git a/host/keymap.cpp b/host/keymap.cpp
+index a177c40..51ec630 100644
+--- a/host/keymap.cpp
++++ b/host/keymap.cpp
+@@ -523,6 +523,9 @@ std::string default_file_text() {
+         "# full_picture = off\n"
+         "\n# The pictures a second in the corner of the picture: on or off. The quick menu (F1) writes it here.\n"
+         "# show_speed = on\n"
++        "\n# Skip the logos and the film before the title: on or off. The quick menu (F1) writes it here; it counts from the next start on.\n"
++        "# PS2_SKIP_INTRO (1 or 0), when it is set, wins over this line.\n"
++        "# skip_intro = on\n"
+         "\n# Text, icons and menus drawn at the console's own size, when the inner resolution is above 1: soft (plain bilinear, as\n"
+         "# before), sharp (the default: each texel keeps its colour, its edges stay smooth) or sharpest. Used when the game starts;\n"
+         "# the quick menu (F1) writes it here. PS2_SHARP_2D (0, 1, 2), when it is set, wins over this line.\n"
+diff --git a/host/main.cpp b/host/main.cpp
+index a4f9fb1..eb9f4aa 100644
+--- a/host/main.cpp
++++ b/host/main.cpp
+@@ -1034,11 +1034,9 @@ int main(int argc, char **argv) {
+         // A window run records the pad (docs/replay.md) unless PS2_RECORD=0 or --no-record; a replay never records.
+         const bool replaying = !ps2::g_options.replay_path.empty();
+         ps2::g_options.auto_record = window && !no_record && !replaying && ps2::os::env("PS2_RECORD") != "0";
+-        if (replaying) {
+-            if (!ps2::replay_begin()) return 5;
+-        } else {
+-            ps2::record_begin_run();
+-        }
++        if (replaying && !ps2::replay_begin()) return 5;
++        ps2::intro_begin();
++        if (!replaying) ps2::record_begin_run();
+ #ifdef PS2_PROFILE
+         const char *profile = std::getenv("PS2_PROFILE");
+         const char *profile_from = std::getenv("PS2_PROFILE_FROM");
+diff --git a/host/quickmenu.cpp b/host/quickmenu.cpp
+index 334eb36..829df4b 100644
+--- a/host/quickmenu.cpp
++++ b/host/quickmenu.cpp
+@@ -252,8 +252,8 @@ void Menu::fit() {
+ }
+ 
+ // --- the page "Display settings": one line per setting, "Back", and below them what the highlighted one does ---
+-constexpr Command kDisplayRows[] = {Command::fullscreen, Command::window_size, Command::full_picture, Command::vsync, Command::less_lag, Command::show_speed};
+-constexpr int kDisplayRowCount = 6;
++constexpr Command kDisplayRows[] = {Command::fullscreen, Command::window_size, Command::full_picture, Command::vsync, Command::less_lag, Command::show_speed, Command::skip_intro};
++constexpr int kDisplayRowCount = 7;
+ 
+ bool Menu::back() {
+     if (display_page_) {
+@@ -502,9 +502,9 @@ void Menu::draw_keys(int window_width, int window_height, const Values &values,
+ void Menu::draw_display(int window_width, int window_height, const Values &values, Picture &out) {
+     const display_settings::Shown &d = values.display;
+     const std::string rows[kDisplayRowCount + 1] = {std::string("Full screen:  < ") + (values.fullscreen ? "on" : "off") + " >", display_settings::window_line(d), display_settings::full_line(d), display_settings::vsync_line(d),
+-                                                    display_settings::lag_line(d), display_settings::speed_line(d), "Back"};
++                                                    display_settings::lag_line(d), display_settings::speed_line(d), display_settings::intro_line(d), "Back"};
+     const char *const helps[kDisplayRowCount + 1] = {"The key F11 does the same.", display_settings::window_help(d), display_settings::full_help(d), display_settings::vsync_help(d), display_settings::lag_help(d),
+-                                                     display_settings::speed_help(), ""};
++                                                     display_settings::speed_help(), display_settings::intro_help(d), ""};
+     const int pad = 8, bar_pad = 5, bar_h = 14, count = kDisplayRowCount + 1;
+     const int units_w = 2 * pad + 2 * bar_pad + display_settings::kPageChars * 6, units_h = pad + 14 + 6 + count * bar_h + 5 + 6 + 11 + 8 + pad;
+     int s = std::clamp(std::min(window_height * 4 / 5 / units_h, window_width * 23 / 25 / units_w), 1, 6);
+diff --git a/host/quickmenu.hpp b/host/quickmenu.hpp
+index 70aa2ea..1126d0b 100644
+--- a/host/quickmenu.hpp
++++ b/host/quickmenu.hpp
+@@ -19,7 +19,7 @@ namespace quickmenu {
+ enum class Command {
+     none, resume, save, load, look, format, scale, sharp_2d, reset_picture, fullscreen, headroom, analog, start_page, wheel, keys, quit,
+     wheel_all, wheel_line, wheel_back,  // the page "Steering wheel" (wheel.hpp)
+-    display_page, window_size, full_picture, vsync, less_lag, show_speed,  // the page Display settings (display_settings.hpp)
++    display_page, window_size, full_picture, vsync, less_lag, show_speed, skip_intro,  // the page Display settings (display_settings.hpp)
+     change_keys,   // the main menu's entry that opens the keys page (the menu switches page by itself)
+     key_edit,      // keys page: the highlighted line waits for a key (capturing() is true from now on)
+     stick_preset, stick_dead, stick_response, trigger_start, trigger_end, analog_defaults, analog_back,  // the page "Sticks and triggers"
+diff --git a/host/window.cpp b/host/window.cpp
+index 88ecfe0..a752023 100644
+--- a/host/window.cpp
++++ b/host/window.cpp
+@@ -64,6 +64,7 @@
+ #include "ps2/first_present.hpp"
+ #include "ps2/late_screen.hpp"
+ #include "ps2/hitch.hpp"
++#include "ps2/intro.hpp"
+ #include "ps2/os.hpp"
+ #include "wheel.hpp"
+ #include "wheel_force.hpp"
+@@ -1370,6 +1371,8 @@ display_settings::Shown display_shown() {
+     s.full_picture = ps2::full_picture();
+     s.full_state = ps2::full_picture_offered() ? display_settings::State::live : display_settings::State::unavailable;
+     s.less_lag = ps2::picture_queue() < display_settings::kUsualQueue;
++    s.intro_state = ps2::intro::from_outside() >= 0 ? display_settings::State::locked : display_settings::State::live;
++    s.skip_intro = s.intro_state == display_settings::State::locked ? ps2::intro::wanted() : g_keys.display.skip_intro;
+     s.lag_state = g_lag_locked ? display_settings::State::locked : display_settings::State::live;
+     SDL_GetWindowSize(g_window, &s.window.w, &s.window.h);
+     s.window_state = fullscreen::is_on(g_window) ? display_settings::State::unavailable : g_size_locked ? display_settings::State::locked : display_settings::State::live;
+@@ -1831,6 +1834,11 @@ void menu_command(quickmenu::Command c, int step) {
+         ps2::set_full_picture(g_keys.display.full_picture);
+         save_display("fullpicture", "full_picture", display_settings::word(g_keys.display.full_picture));
+         break;
++    case Command::skip_intro:
++        if (ps2::intro::from_outside() >= 0) break;
++        g_keys.display.skip_intro = !g_keys.display.skip_intro;
++        save_display("skipintro", "skip_intro", display_settings::word(g_keys.display.skip_intro));
++        break;
+     case Command::show_speed:
+         g_keys.display.show_speed = !g_keys.display.show_speed;
+         save_display("showspeed", "show_speed", display_settings::word(g_keys.display.show_speed));
+@@ -2885,6 +2893,7 @@ bool open_window(bool fullscreen) {
+     }
+     if (!g_lag_locked) ps2::set_picture_queue(display_settings::picture_queue(g_keys.display.less_lag));
+     ps2::set_full_picture(g_keys.display.full_picture);
++    ps2::intro::kept = g_keys.display.skip_intro;
+     g_size_locked = !ps2::os::env("PS2_WINDOW_SIZE").empty();
+     SDL_Rect screen{};
+     if (SDL_GetDisplayUsableBounds(0, &screen) != 0) screen = {};
+diff --git a/runtime/include/ps2/intro.hpp b/runtime/include/ps2/intro.hpp
+new file mode 100644
+index 0000000..ec79df5
+--- /dev/null
++++ b/runtime/include/ps2/intro.hpp
+@@ -0,0 +1,59 @@
++#pragma once
++// "Skip the intro films", a wish of players. Off at first. How it is done only the game can say: ps2/intro_game.hpp, its adapter.
++// PS2_SKIP_INTRO=1 or 0 counts for one run; otherwise the line skip_intro of keys.ini does, which F1 writes.
++#include <atomic>
++#include <cstdint>
++#include <string>
++
++#include "ps2/os.hpp"
++
++namespace ps2::intro {
++inline std::atomic<bool> kept{false};  // what keys.ini said at the start of this run
++
++// 1 or 0 from PS2_SKIP_INTRO, -1 without it
++inline int from_outside() {
++    const std::string word = os::env("PS2_SKIP_INTRO");
++    return word.empty() ? -1 : word != "0" && word != "off";
++}
++inline bool chosen(bool adapter, int outside, bool line) { return adapter && (outside < 0 ? line : outside == 1); }
++
++// When to press the button that ends the film. It knows a film by the work of the film unit (IPU), not by time, so nothing is ever pressed in a menu or in a
++// question about the memory card. Only the first film after power-on counts: one press of kHeld pictures, kWait pictures after its first work. A film that is
++// over before that, because the player has ended it, was the first one all the same. A later one, which the game shows when nobody does anything, stays.
++class FirstFilm {
++public:
++    static constexpr int kWait = 30, kHeld = 4, kGap = 60;  // kGap: so many pictures without work end a film
++    void begin() { *this = {}, on_ = true; }
++    void end() { on_ = false; }
++    bool on() const { return on_; }
++    // Once after every picture, with the number of commands the film unit has had so far. True: the button is down in the next picture.
++    bool step(std::uint64_t commands) {
++        if (!on_) return false;
++        const bool works = commands != commands_;
++        commands_ = commands;
++        if (held_) return on_ = --held_ > 0, on_;
++        if (!age_ && !works) return false;
++        ++age_;
++        idle_ = works ? 0 : idle_ + 1;
++        if (idle_ >= kGap) return on_ = false;
++        if (age_ <= kWait || !works) return false;
++        held_ = kHeld;
++        return true;
++    }
++
++private:
++    bool on_ = false;
++    std::uint64_t commands_ = 0;
++    int age_ = 0, idle_ = 0, held_ = 0;
++};
++}  // namespace ps2::intro
++
++#include "ps2/intro_game.hpp"
++
++namespace ps2::intro {
++// Whether this run skips them. The same answer for the whole run.
++inline bool wanted() {
++    static const int outside = from_outside();
++    return chosen(game::adapter, outside, kept.load(std::memory_order_relaxed));
++}
++}  // namespace ps2::intro
+diff --git a/runtime/include/ps2/intro_game.hpp b/runtime/include/ps2/intro_game.hpp
+new file mode 100644
+index 0000000..6a0b895
+--- /dev/null
++++ b/runtime/include/ps2/intro_game.hpp
+@@ -0,0 +1,25 @@
++#pragma once
++// Enthusia Professional Racing's adapter for ps2/intro.hpp, which includes this file.
++// The game has a switch of its own for its logos: a word that is 1 on both discs. With 0 the two logos and the notice after them end themselves, and the memory
++// card is read as always. The opening film ends when Start is pressed.
++#include <cstdint>
++
++namespace ps2::intro::game {
++inline constexpr bool adapter = true;
++inline constexpr std::uint16_t button = 1u << 3;  // Start
++
++// `film`: the instruction that asks for the buttons which end a film; the same one on both discs, and the sign that this is the program these addresses belong to
++struct Disc {
++    std::uint32_t film, logos;
++};
++inline constexpr std::uint32_t film_word = 0x304208F0u;
++inline constexpr Disc discs[] = {{0x183190u, 0x3776A0u}, {0x185C28u, 0x3814A0u}};  // SLUS_209.67, SLES_531.25
++
++// Before the first instruction. False: another program, nothing was changed.
++template <class Load, class Store>
++bool start(Load load, Store store) {
++    for (const Disc &d : discs)
++        if (load(d.film) == film_word && load(d.logos) == 1) return store(d.logos, 0u), true;
++    return false;
++}
++}  // namespace ps2::intro::game
+diff --git a/runtime/include/ps2/system.hpp b/runtime/include/ps2/system.hpp
+index 5d2b80b..32cf949 100644
+--- a/runtime/include/ps2/system.hpp
++++ b/runtime/include/ps2/system.hpp
+@@ -237,5 +237,8 @@ bool replay_active();
+ int replay_status();
+ // A recording of this run from its start (after --load-state, else from power-on); main calls it once before run().
+ void record_begin_run();
++// Skips the intro films in this run (ps2/intro.hpp), if it is asked for and the game can. After boot, before the first instruction, and only at a start from
++// power-on. A replay does what its recording did.
++void intro_begin();
+ 
+ }
+diff --git a/runtime/src/quick_keys.inc b/runtime/src/quick_keys.inc
+index 9511286..a3661c7 100644
+--- a/runtime/src/quick_keys.inc
++++ b/runtime/src/quick_keys.inc
+@@ -282,6 +282,7 @@ struct Recorder {
+     fs::path state;  // the quick save it began from, empty for the power-on
+     PadSample last[2];
+     bool first = true;
++    bool skip_intro = false;  // this run began without the intro films; noted when the recording begins at power-on
+     std::uint64_t chain = 0;
+     std::uint64_t began = 0;
+     int unflushed = 0;
+@@ -332,6 +333,7 @@ void record_start(const fs::path &file, const fs::path &state, CardAt card_at) {
+     if (g_options.disc_program) g_rec.buffer += "disc-program 1\n";
+     if (!g_options.game_dir.empty()) g_rec.buffer += "game-dir " + g_options.game_dir + "\n";
+     if (!g_options.disc_path.empty()) g_rec.buffer += "disc " + g_options.disc_path + "\n";
++    if (state.empty() && g_rec.skip_intro) g_rec.buffer += "skip-intro 1\n";
+     if (state.empty()) g_rec.buffer += "start power-on frame 0\n";
+     else g_rec.buffer += "start state " + os::utf8(state.filename()) + " frame " + std::to_string(g_frames) + "\n";
+     g_rec.buffer += "recorded " + stamp() + "\n";
+@@ -363,6 +365,7 @@ void record_start(const fs::path &file, const fs::path &state, CardAt card_at) {
+ 
+ struct Replay {
+     bool active = false;
++    bool skip_intro = false;  // the recording was made that way
+     bool first = true;
+     bool finished = false;
+     int status = 4;  // see replay_status()
+@@ -1074,6 +1077,8 @@ bool replay_begin() {
+         } else if (std::sscanf(line, "pace %u", &a0) == 1 && a0 >= 1 && a0 <= 8) {
+             pace_every = a0;
+             pace_sign = std::sscanf(line, "pace %u %199s", &a0, name) == 2 && std::strcmp(name, "copy") == 0 ? pace::Sign::copy : pace::Sign::flip;
++        } else if (std::sscanf(line, "skip-intro %u", &a0) == 1) {
++            r.skip_intro = a0 == 1;
+         } else if (std::sscanf(line, "rtc %llu", &begin) == 1) {
+             if (!g_options.rtc_epoch) g_options.rtc_epoch = begin;  // the clock the game read when this was recorded (--rtc wins)
+         } else if (std::sscanf(line, "check-every %u slices %u", &a0, &a1) == 2 && a0 == quick::kCheckEvery && a1 >= 1 && a1 <= 4096 && kRamSize % a1 == 0) {
+diff --git a/runtime/src/system.cpp b/runtime/src/system.cpp
+index 747ab9c..b46ae48 100644
+--- a/runtime/src/system.cpp
++++ b/runtime/src/system.cpp
+@@ -18,6 +18,7 @@
+ #include "kernel.hpp"
+ #include "load_stats.hpp"
+ #include "ps2/generated.hpp"
++#include "ps2/intro.hpp"
+ #include "ps2/memory.hpp"
+ #include "ps2/os.hpp"
+ #include "ps2/ppm.hpp"
+@@ -250,6 +251,19 @@ void pad_init() {
+     (void)once;
+ }
+ 
++// Skipping the intro films (ps2/intro.hpp): the press that ends the first one. It joins the player's input before that is recorded.
++intro::FirstFilm g_first_film;
++
++void end_first_film(PadSample &pad, unsigned &apply) {
++    static bool was = false;
++    if (!g_first_film.on() && !was) return;
++    const bool down = g_first_film.step(ipu::decode_commands());
++    if (down) pad.buttons |= intro::game::button;
++    if (down != was) apply |= 1u;
++    if (down && !was) std::fprintf(stderr, "[intro] the first film is skipped at frame %llu\n", static_cast<unsigned long long>(g_frames));
++    was = down;
++}
++
+ void latch_pads() {
+     PadSample pads[2];
+     unsigned apply;
+@@ -261,6 +275,7 @@ void latch_pads() {
+         apply = g_pad_dirty;
+         g_pad_dirty = 0;
+     }
++    end_first_film(pads[0], apply);
+     quick::pads_hook(pads, apply);
+     for (int p = 0; p < 2; ++p) {
+         if (!(apply & (1u << p))) continue;
+@@ -733,6 +748,7 @@ bool load_state(const std::uint8_t *data, std::size_t size) {
+         state::Reader r(data, size);
+         machine_state(r);
+         program_after_load();
++        g_first_film.end();
+         // The state's memory may come from a build with other patches (a cave's data words, a table): put the patches that hold
+         // every frame back now, before the first frame runs, not at its end.
+         apply_patches(false);
+@@ -1599,6 +1615,18 @@ void set_pad_connected(int pad, bool connected) {
+ }
+ // For tests without a running emulation (host/pad_test.cpp): take over the host's pad state now, as the next frame boundary would.
+ void latch_pads_now() { latch_pads(); }
++
++void intro_begin() {
++    const bool replay = quick::g_rep.active;
++    if (!g_options.load_state_path.empty() || !(replay ? quick::g_rep.skip_intro : intro::wanted())) return;
++    if (!intro::game::start([](std::uint32_t a) { return ld32(a); }, [](std::uint32_t a, std::uint32_t v) { st32(a, v); })) {
++        std::fprintf(stderr, "[intro] not skipped: this program is not known\n");
++        return;
++    }
++    quick::g_rec.skip_intro = true;
++    if (!replay) g_first_film.begin();  // the recording holds the press
++    std::fprintf(stderr, "[intro] the logos are skipped, and so is the first film\n");
++}
+ std::uint16_t pad_rumble(int pad) { return iop::sio2::rumble(pad); }
+ void set_audio_sink(std::function<void(const std::int16_t *, std::size_t)> sink) { iop::spu2::set_sink(std::move(sink)); }
+ 
+diff --git a/tests/display_settings.cpp b/tests/display_settings.cpp
+index 12193cb..fb22c8b 100644
+--- a/tests/display_settings.cpp
++++ b/tests/display_settings.cpp
+@@ -34,9 +34,10 @@ int main() {
+     check(read("showspeed", "1", v, problem) && v.show_speed && read("windowsize", "800x600", v, problem) && v.window == Size{800, 600} && problem.empty(), "speed and size");
+     check(!v.less_lag && picture_queue(v.less_lag) == 2 && read("lesslag", "on", v, problem) && v.less_lag && picture_queue(true) == 0 && problem.empty(), "less lag: off at first, then no picture waits");
+     check(v.full_picture && read("fullpicture", "off", v, problem) && !v.full_picture && problem.empty(), "full picture: on without a line");
+-    for (const char *name : {"vsync", "lesslag", "showspeed", "windowsize", "fullpicture"}) {
++    check(!v.skip_intro && read("skipintro", "on", v, problem) && v.skip_intro && problem.empty(), "the intro films are shown without a line");
++    for (const char *name : {"vsync", "lesslag", "showspeed", "windowsize", "fullpicture", "skipintro"}) {
+         problem.clear();
+-        check(read(name, "maybe", v, problem) && !problem.empty() && v.vsync == 1 && v.less_lag && v.show_speed && !v.full_picture && v.window == Size{800, 600}, "an unknown value changes nothing and is reported");
++        check(read(name, "maybe", v, problem) && !problem.empty() && v.vsync == 1 && v.less_lag && v.show_speed && v.skip_intro && !v.full_picture && v.window == Size{800, 600}, "an unknown value changes nothing and is reported");
+     }
+     Values autos = v;
+     check(read("vsync", "auto", autos, problem) && read("windowsize", "auto", autos, problem) && autos.vsync == -1 && autos.window == Size{}, "auto is the same as no line");
+@@ -49,6 +50,7 @@ int main() {
+     s2.window = own;
+     check(vsync_line(s2) == "VSync:  < on >" && lag_line(s2) == "Less input lag:  < off >" && speed_line(s2) == "Show speed:  < off >" && window_line(s2) == "Window size:  < 960x720 >", "lines that can be changed");
+     check(full_line(s2) == "Full picture:  < off >", "the full picture can be changed");
++    check(intro_line(s2) == "Skip the intro films:  < off >" && std::string(intro_help(s2)) == "Counts from the next start on.", "the intro films");
+     check(std::string(lag_help(s2)) == "Less input lag; can cost speed on slow PCs.", "the price of less lag is beside it");
+     s2.vsync_state = vsync_state(false, true, false);
+     s2.window_state = State::unavailable;
+@@ -58,8 +60,8 @@ int main() {
+     s2.window_state = s2.lag_state = State::locked;
+     check(vsync_line(s2) == "VSync: off" && lag_line(s2) == "Less input lag: off" && std::string(lag_help(s2)) == "Set at the start, outside this menu.", "locked lines");
+     for (const State state : {State::live, State::locked, State::unavailable}) {
+-        s2.vsync_state = s2.lag_state = s2.window_state = s2.full_state = state;
+-        for (const std::string &l : {vsync_line(s2), lag_line(s2), speed_line(s2), window_line(s2), full_line(s2), std::string(full_help(s2)), std::string(vsync_help(s2)), std::string(lag_help(s2)), std::string(speed_help()), std::string(window_help(s2))})
++        s2.vsync_state = s2.lag_state = s2.window_state = s2.full_state = s2.intro_state = state;
++        for (const std::string &l : {vsync_line(s2), lag_line(s2), speed_line(s2), window_line(s2), full_line(s2), intro_line(s2), std::string(intro_help(s2)), std::string(full_help(s2)), std::string(vsync_help(s2)), std::string(lag_help(s2)), std::string(speed_help()), std::string(window_help(s2))})
+             check(static_cast<int>(l.size()) <= kPageChars, "a line fits on the page");
+     }
+     std::printf(failed ? "%d checks FAILED\n" : "display settings: all checks passed\n", failed);
+diff --git a/tests/intro.cpp b/tests/intro.cpp
+new file mode 100644
+index 0000000..8248f31
+--- /dev/null
++++ b/tests/intro.cpp
+@@ -0,0 +1,55 @@
++// "Skip the intro films" (ps2/intro.hpp, ps2/intro_game.hpp) with a made-up film unit and made-up memory: when the button goes down, and what is changed before the start.
++#include "ps2/intro.hpp"
++
++#include <cstdio>
++#include <map>
++#include <vector>
++
++using namespace ps2::intro;
++
++int failed = 0;
++void check(bool ok, const char *what) {
++    if (!ok) ++failed, std::printf("FAILED %s\n", what);
++}
++
++struct Film { int from, to; };
++
++// The pictures with the button down. The film unit works in every second picture of a film.
++std::vector<int> pressed(FirstFilm &f, const std::vector<Film> &films, int pictures) {
++    std::vector<int> down;
++    std::uint64_t commands = 0;
++    for (int i = 0; i < pictures; ++i) {
++        for (const Film &film : films) commands += i >= film.from && i < film.to && i % 2 == 0 ? 20 : 0;
++        if (f.step(commands)) down.push_back(i);
++    }
++    return down;
++}
++
++int main() {
++    check(!chosen(true, -1, false) && chosen(true, -1, true) && chosen(true, 1, false) && !chosen(true, 0, true) && !chosen(false, 1, true), "off at first; from outside wins; only with an adapter");
++
++    FirstFilm f;
++    check(pressed(f, {{100, 900}}, 1000).empty(), "nothing is pressed when it is off");
++    f.begin();
++    const auto once = pressed(f, {{100, 900}, {2000, 2900}}, 3000);
++    check(once.size() == FirstFilm::kHeld && once.front() == 130 && once.back() == 133 && !f.on(), "one press of four pictures, half a second into the first film, and none in the second");
++    f.begin();
++    check(pressed(f, {}, 20000).empty() && f.on(), "nothing is pressed without a film, however long it takes");
++    f.begin();
++    check(pressed(f, {{100, 110}, {2000, 2900}}, 3000).empty() && !f.on(), "the player has ended the first film: the second one is not touched");
++    f.begin();
++    f.end();
++    check(pressed(f, {{100, 900}}, 1000).empty(), "nothing is pressed after a quick load");
++
++    for (const game::Disc &d : game::discs) {
++        std::map<std::uint32_t, std::uint32_t> memory{{d.film, game::film_word}, {d.logos, 1}};
++        const auto load = [&](std::uint32_t a) { return memory.count(a) ? memory[a] : 0u; };
++        const auto store = [&](std::uint32_t a, std::uint32_t v) { memory[a] = v; };
++        check(game::start(load, store) && memory[d.logos] == 0 && memory.size() == 2, "the switch of the logos, and nothing else");
++        check(!game::start(load, store), "another value there: not touched");
++        memory = {{d.film, 0}, {d.logos, 1}};
++        check(!game::start(load, store) && memory[d.logos] == 1, "another program: not touched");
++    }
++    std::printf(failed ? "%d checks FAILED\n" : "intro: all checks passed\n", failed);
++    return failed != 0;
++}

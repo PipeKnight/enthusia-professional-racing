@@ -27,7 +27,7 @@ APP_ID = "io.github.PipeKnight.Enthusia"
 PROFILE = ROOT / "recomplauncher.json"
 PACKAGING = ROOT / "packaging"
 FOLDERS = ("cmake", "runtime", "recomp", "host", "tests")  # of the runtime
-TOOLS = ("tools/backend.py", "tools/build.py", "tools/controls.py", "tools/desktop.py", "tools/disc.py", "tools/failure.py", "tools/tidy.py", "tools/windows-tools.txt", "tools/together.py", "tools/vectors.py", "tools/view.py", "tools/rate.py", "tools/start_settings.py", "tools/sixty-europe.txt",
+TOOLS = ("tools/backend.py", "tools/build.py", "tools/controls.py", "tools/desktop.py", "tools/disc.py", "tools/failure.py", "tools/tidy.py", "tools/windows-tools.txt", "tools/together.py", "tools/vectors.py", "tools/view.py", "tools/rate.py", "tools/scratch.py", "tools/start_settings.py", "tools/sixty-europe.txt",
          *(f"third_party/gamecontrollerdb/{name}" for name in ("gamecontrollerdb.txt", "LICENSE", "COMMIT")),
          "tools/linux_tools.py", "tools/linux-sdk.explicit",
          *(f"tools/{name}" for name in ENTRIES.values()), *(f"tests/{name}.route" for name in (*ROUTES, EUROPE)))
@@ -137,7 +137,7 @@ def support(dest, work):
     for name in ("LICENSE", "patches/LICENSE", *TOOLS):
         (dest / name).parent.mkdir(parents=True, exist_ok=True)
         (dest / name).write_bytes(text(ROOT / name))
-    (dest / "VERSION").write_text(VERSION + "\n", newline="\n")
+    (dest / "VERSION").write_bytes((VERSION + "\n").encode())
 
 
 def smoke(program, temp):
@@ -293,7 +293,7 @@ def main():
         else:
             files = linux(stage, stage / "AppDir", output, work / "downloads")
     sums = "".join(f"{digest(f)}  {f.name}\n" for f in files)
-    (output / "SHA256SUMS").write_text(sums, newline="\n")
+    (output / "SHA256SUMS").write_bytes(sums.encode())
     print(sums, end="")
 
 
